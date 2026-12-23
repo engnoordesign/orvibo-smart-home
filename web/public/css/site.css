@@ -217,7 +217,7 @@ footer a { color: var(--muted); }
   .hero, .about, .demo, .mpdock { grid-template-columns: minmax(0, 1fr); }
   .phone { border-radius: 34px; padding: 8px; } .phone .scr { height: 500px; border-radius: 27px; }
 }
-@media (max-width: 640px) { .top nav { display: none; } .logo { flex: 1; } }
+@media (max-width: 760px) { .top nav { display: none; } .logo { flex: 1; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; } }
 
 /* colour quality comparison */

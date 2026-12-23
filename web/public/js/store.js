@@ -17,8 +17,11 @@ async function api(path, opt = {}) {
     return { ok: r.ok, status: r.status, data, json: type.includes('json') };
   } finally { clearTimeout(timer); }
 }
+// The Worker writes the saved content into the page itself, so visitors do not wait for two extra requests.
+const boot = (() => { try { return JSON.parse(document.getElementById('dh-boot').textContent); } catch (e) { return null; } })();
 export async function detect() {
   if (mode) return mode;
+  if (boot && boot.app === 'digital-home') return (mode = 'server');
   if (location.protocol === 'file:') return (mode = 'local');
   try { const r = await api('status', { timeout: 2500 }); mode = r.json && r.data && r.data.app === 'digital-home' ? 'server' : 'local'; } catch (e) { mode = 'local'; }
   return mode;
@@ -41,8 +44,9 @@ export function merge(saved) {
   if (saved.products) DEFAULT_CONTENT.products.forEach((d, i) => { if (have.has(d.id) || gone.has(d.id)) return; const prev = DEFAULT_CONTENT.products[i - 1], at = prev ? out.products.findIndex(x => x.id === prev.id) : -1; out.products.splice(at + 1, 0, clone(d)); have.add(d.id); });
   return out;
 }
-export async function loadContent() {
+export async function loadContent(fresh) {
   await detect();
+  if (boot && !fresh) return merge(boot.content);
   if (mode === 'server') { try { const r = await api('content'); if (r.ok && r.data && r.data.content) return merge(r.data.content); } catch (e) { /* fall back */ } return merge(null); }
   try { return merge(JSON.parse(localStorage.getItem(LS_CONTENT) || 'null')); } catch (e) { return merge(null); }
 }
@@ -52,6 +56,15 @@ export async function saveContent(c) {
   if (mode === 'server') { const r = await api('content', { method: 'PUT', body }); if (!r.ok) throw new Error(r.data?.error || 'save failed'); return; }
   try { localStorage.setItem(LS_CONTENT, body); } catch (e) { throw new Error('quota'); }
 }
+// ---------- customer requests ----------
+export async function sendLead(lead) {
+  await detect(); if (mode !== 'server') throw new Error('offline');
+  const r = await api('lead', { method: 'POST', body: JSON.stringify(lead), timeout: 15000 });
+  if (!r.ok) throw new Error(r.status === 429 ? 'busy' : r.data?.error || 'failed'); return r.data || {};
+}
+export async function loadLeads() { await detect(); if (mode !== 'server') return []; const r = await api('leads', { timeout: 15000 }); if (!r.ok) throw new Error(r.data?.error || 'failed'); return r.data.leads || []; }
+export async function updateLead(id, done) { const r = await api('leads/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ done }) }); if (!r.ok) throw new Error('failed'); }
+export async function deleteLead(id) { const r = await api('leads/' + encodeURIComponent(id), { method: 'DELETE' }); if (!r.ok) throw new Error('failed'); }
 export function resetLocal() { try { localStorage.removeItem(LS_CONTENT); } catch (e) { /* ignore */ } }
 
 // ---------- photos: resized in the browser before they are stored ----------

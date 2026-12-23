@@ -59,6 +59,9 @@ export function loadImg(src) {
   if (!IMG.has(src)) IMG.set(src, new Promise((ok, no) => { const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = no; i.src = src; }));
   return IMG.get(src);
 }
+// a scene's photo is fetched only when the visitor gets close to it, so the page opens fast on a phone
+const nearIo = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { nearIo.unobserve(e.target); e.target.__near?.(); } }), { rootMargin: '1100px 0px' }) : null;
+const near = el => el.__nearP ||= new Promise(ok => { if (!nearIo) return ok(); el.__near = ok; nearIo.observe(el); });
 const MASKS = new Map();
 function buildMask(img, box, th = 235, dl = 10) {
   const key = img.src.slice(0, 200) + '|' + box.join(',') + '|' + th;
@@ -435,13 +438,12 @@ export function makePhoto(host, opts = {}) {
   }
   const ro = 'ResizeObserver' in window ? new ResizeObserver(fit) : null; ro ? ro.observe(host) : addEventListener('resize', fit);
 
-  const ready = loadImg(scene.img).then(im => {
+  const ready = near(host).then(() => loadImg(scene.img)).then(im => {
     img = im; host.style.aspectRatio = `${im.naturalWidth} / ${im.naturalHeight}`; host.classList.add('ready');
     masks = zones.filter(z => z.t === 'area').map(z => ({ z, mask: buildMask(im, z.p, z.th || 235) }));
     buildDom(); fit(); scn.dirty = true; wake();
   }).catch(() => { host.classList.add('broken'); const l = host.querySelector('.ph-load'); if (l) l.textContent = '⚠'; });
-  if (scene.outside) loadImg(scene.outside).then(im => { out = im; }).catch(() => { });
-  else loadImg('img/entrance-outside.jpg').then(im => { out = im; }).catch(() => { });
+  near(host).then(() => loadImg(scene.outside || 'img/entrance-outside.jpg')).then(im => { out = im; }).catch(() => { });
 
   function merge(dst, src) { for (const k in src) { const v = src[k]; if (v && typeof v === 'object' && !Array.isArray(v) && dst[k] && typeof dst[k] === 'object') merge(dst[k], v); else dst[k] = v; } }
   const api = {
@@ -467,7 +469,7 @@ export function makePhoto(host, opts = {}) {
 // ============================================================================================
 export function makeCRIPhoto(host, opts = {}) {
   host.classList.add('photo', 'cri');
-  host.innerHTML = `<img class="cri-a" alt="" src="${opts.img}"><div class="cri-b"><img alt="" src="${opts.img}"><i class="cri-flick"></i></div>
+  host.innerHTML = `<img class="cri-a" alt="" loading="lazy" src="${opts.img}"><div class="cri-b"><img alt="" loading="lazy" src="${opts.img}"><i class="cri-flick"></i></div>
     <div class="cri-line"><b></b></div><span class="cri-l lo"></span><span class="cri-l hi"></span>`;
   const b = host.querySelector('.cri-b'), line = host.querySelector('.cri-line'), first = host.querySelector('img');
   first.addEventListener('load', () => { host.style.aspectRatio = `${first.naturalWidth} / ${first.naturalHeight}`; host.classList.add('ready'); });

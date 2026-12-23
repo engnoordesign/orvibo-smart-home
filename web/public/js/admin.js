@@ -1,7 +1,7 @@
 // Admin panel: sign in, then edit every part of the website — texts in Arabic and English, sections,
 // products, projects with photos, contact details and the admin account.
 import { sprite, icon, ICON_NAMES } from './icons.js';
-import { loadContent, saveContent, authState, login, logout, createLocalAccount, changeAccount, uploadImage, resetLocal, detect, merge } from './store.js';
+import { loadContent, saveContent, authState, login, logout, createLocalAccount, changeAccount, uploadImage, resetLocal, detect, merge, loadLeads, updateLead, deleteLead } from './store.js';
 import { DEFAULT_CONTENT, UI } from './content.js';
 import { deviceArt, artKey } from './devices.js';
 import { quadOf } from './photo.js';
@@ -15,7 +15,8 @@ const tx = o => (o && typeof o === 'object') ? (o[LANG] || o.ar || o.en || '') :
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const safeUrl = u => /^(https?:|data:image\/|\/api\/img\/|img\/)/i.test(u || '') && !/["'<>\\]/.test(u) ? u : '';
 const clone = o => JSON.parse(JSON.stringify(o));
-let C = null, dirty = false, tab = 'home', auth = null, mode = 'local', openItems = new Set(), pCat = 'all', pendingDel = null, busy = false;
+let C = null, dirty = false, tab = 'leads', auth = null, mode = 'local', openItems = new Set(), pCat = 'all', pendingDel = null, busy = false;
+let LEADS = null, leadsErr = '';   // customers' requests, newest first
 
 const getP = path => path.split('.').reduce((o, k) => o == null ? o : o[k], C);
 function setP(path, v) { const ks = path.split('.'), last = ks.pop(), o = ks.reduce((x, k) => x[k], C); o[last] = v; }
@@ -35,16 +36,45 @@ const fSw = (path, label) => `<div class="row"><button class="sw ${getP(path) !=
 const listOps = (path, i, n) => `<button class="ib" data-a="mv" data-p="${path}" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="${L('أعلى', 'Up')}">${icon('up')}</button><button class="ib" data-a="mv" data-p="${path}" data-i="${i}" data-d="1" ${i === n - 1 ? 'disabled' : ''} aria-label="${L('أسفل', 'Down')}">${icon('down')}</button>${delBtn(path, i)}`;
 const delBtn = (path, i) => { const k = path + ':' + i; return pendingDel === k ? `<span class="confirm"><b>${L('حذف؟', 'Delete?')}</b><button class="ib bad" data-a="del" data-p="${path}" data-i="${i}" aria-label="${L('تأكيد الحذف', 'Confirm delete')}">${icon('trash')}</button></span>` : `<button class="ib bad" data-a="askdel" data-p="${path}" data-i="${i}" aria-label="${L('حذف', 'Delete')}">${icon('trash')}</button>`; };
 const iconSel = (path, label) => fSel(path, label, ICON_NAMES.map(n => [n, n]), true);
-const CATS = { lighting: ['الإضاءة', 'Lighting'], mixpad: ['لوحات MixPad', 'MixPad'], lock: ['الأقفال', 'Locks'], curtain: ['الستائر', 'Curtains'], climate: ['التكييف', 'Climate'], remote: ['التحكم من الهاتف', 'Phone control'], other: ['منتجات أخرى', 'More products'] };
+const CATS = { lighting: ['الإضاءة', 'Lighting'], mixpad: ['لوحات MixPad', 'MixPad'], lock: ['الأقفال', 'Locks'], curtain: ['الستائر', 'Curtains'], climate: ['التكييف', 'Climate'], remote: ['التحكم من الهاتف', 'Phone control'], other: ['بقية المنتجات', 'Other products'] };
 const FIXTURES = { down: ['سبوت مدمج', 'Downlight'], spot: ['سبوت موجّه', 'Accent spot'], strip: ['إضاءة مخفية', 'Light strip'], track: ['تراك مغناطيسي', 'Magnetic track'], pendant: ['معلّقة', 'Pendant'], washer: ['غاسلة للجدار', 'Wall washer'] };
 
 // ---------- areas ----------
 const TABS = [
+  ['leads', 'cart', ['طلبات الزبائن', 'Customer requests']],
   ['home', 'home', ['الواجهة والعلامة', 'Brand & hero']], ['about', 'user', ['من نحن', 'About us']], ['orvibo', 'grid', ['أورفيبو والمقارنة', 'ORVIBO & comparison']],
-  ['sections', 'plan', ['الأقسام وترتيبها', 'Sections & order']], ['scenes', 'image', ['صور المشاهد', 'Scene photos']], ['products', 'box', ['المنتجات', 'Products']], ['projects', 'image', ['أعمالنا', 'Our work']],
+  ['sections', 'plan', ['الأقسام وترتيبها', 'Sections & order']], ['market', 'spark', ['الأقسام التسويقية', 'Marketing sections']], ['scenes', 'image', ['صور المشاهد', 'Scene photos']], ['products', 'box', ['المنتجات', 'Products']], ['projects', 'image', ['أعمالنا', 'Our work']],
   ['support', 'shield', ['الضمان والخدمة', 'Warranty & service']], ['contact', 'chat', ['التواصل والفروع', 'Contact & branches']], ['account', 'key', ['الحساب', 'Account']], ['data', 'save', ['النسخ والاستعادة', 'Backup & restore']],
 ];
+// a list of small cards: title, optional icon, fields for each entry, and an "add" button
+const listBox = (title, hint, path, fields, addKey, addText, name = x => tx(x.title)) => { const a = getP(path) || []; return `<div class="box"><h2>${title}</h2>${hint ? `<p class="hint">${hint}</p>` : ''}${a.map((x, i) => `<div class="item"><div class="ihead">${x.icon ? `<span class="thumb">${icon(x.icon)}</span>` : ''}<span class="t">${esc(name(x)) || '—'}</span>${listOps(path, i, a.length)}</div>${fields(`${path}.${i}`, x, i)}</div>`).join('')}<button class="add" data-a="add" data-v="${addKey}">${icon('plus')} ${addText}</button></div>`; };
+const photo = (path, label) => `<div class="fld"><span>${label}</span><div class="imgs">${safeUrl(getP(path)) ? `<figure><img src="${esc(safeUrl(getP(path)))}" alt=""><div class="ops"><button data-a="rmimg" data-p="${path}" aria-label="${L('حذف الصورة', 'Remove photo')}">${icon('trash')}</button></div></figure>` : ''}<label class="upl">${icon('image')}<span>${L('ارفع صورة', 'Upload photo')}</span><input type="file" accept="image/*" hidden data-up="${path}"></label></div></div>`;
+const solItems = x => String(x.items || '').split(/[\s,]+/).filter(Boolean);
+const LKIND = { quote: ['عرض سعر', 'Quotation'], design: ['استشارة وتصميم', 'Consultation'], visit: ['زيارة صالة العرض', 'Showroom visit'], verify: ['تحقق من جهاز', 'Device check'] };
+const when = t => new Intl.DateTimeFormat(LANG === 'ar' ? 'ar-IQ-u-nu-latn' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Baghdad' }).format(t);
+const intl = n => { const d = String(n).replace(/[^\d+]/g, ''); return d.startsWith('+') ? d.slice(1) : d.startsWith('00') ? d.slice(2) : d.startsWith('0') ? '964' + d.slice(1) : d; };
+const newLeads = () => (LEADS || []).filter(x => !x.done).length;
+async function refreshLeads() { if (mode !== 'server' || !auth?.user) return; try { LEADS = await loadLeads(); leadsErr = ''; } catch (e) { leadsErr = L('تعذّر تحميل الطلبات. حدّث الصفحة أو سجّل الدخول من جديد.', 'The requests could not be loaded. Refresh the page or sign in again.'); } if (tab === 'leads') render(); else { const b = $('#lbadge'); if (b) { b.textContent = newLeads(); b.hidden = !newLeads(); } } }
+
 const AREAS = {
+  leads: () => {
+    if (mode !== 'server') return `<div class="box"><p class="hint">${L('طلبات الزبائن تصل هنا بعد نشر الموقع على Cloudflare.', 'Customer requests arrive here once the site is published on Cloudflare.')}</p></div>`;
+    if (leadsErr) return `<div class="banner bad">${esc(leadsErr)}</div>`; if (!LEADS) return `<div class="box"><p class="hint">${L('جارٍ التحميل…', 'Loading…')}</p></div>`;
+    return `<div class="box"><p class="hint">${L('كل طلب يرسله زائر من الموقع يظهر هنا. لا يصلك إشعار تلقائي، فافتح هذه الصفحة يومياً. تُحذف الطلبات تلقائياً بعد سنة.', 'Every request a visitor sends appears here. There is no automatic alert, so open this page daily. Requests are deleted automatically after a year.')}</p>
+      <div class="row"><button class="btn" data-a="lrefresh">${L('تحديث', 'Refresh')}</button>${LEADS.length ? `<button class="btn" data-a="lcsv">${icon('save')} ${L('تنزيل كجدول', 'Download as a table')}</button>` : ''}</div></div>
+      ${LEADS.length ? LEADS.map((x, i) => `<div class="item lead ${x.done ? 'isdone' : ''}"><div class="ihead"><span class="t">${esc(x.name)}</span>${x.done ? `<span class="tag">${L('تم الرد', 'Answered')}</span>` : `<span class="tag new">${L('جديد', 'New')}</span>`}<span class="tag">${esc(L(...(LKIND[x.kind] || LKIND.quote)))}</span></div>
+        <div class="lmeta"><span>${esc(when(x.at))}</span>${[x.city, x.place, x.stage].filter(Boolean).map(v => `<span>${esc(v)}</span>`).join('')}${x.ref ? `<span dir="ltr">#${esc(x.ref)}</span>` : ''}</div>
+        <div class="row"><a class="btn" href="tel:+${esc(intl(x.phone))}">${icon('phone')} <bdi dir="ltr">${esc(x.phone)}</bdi></a><a class="btn" target="_blank" rel="noopener" href="https://wa.me/${esc(intl(x.phone))}?text=${encodeURIComponent(x.lang === 'en' ? `Hello ${x.name}, this is Digital Home, about your request ${x.ref || ''}.` : `مرحباً ${x.name}، معك ديجيتال هوم بخصوص طلبك ${x.ref || ''}.`)}">${icon('chat')} ${L('واتساب', 'WhatsApp')}</a></div>
+        ${x.serial ? `<p>${L('الرقم التسلسلي', 'Serial number')}: <b dir="ltr">${esc(x.serial)}</b></p>` : ''}${x.items?.length ? `<ul class="litems">${x.items.map(y => `<li><span>${esc(y.n)}</span><b dir="ltr">× ${esc(y.q)}</b></li>`).join('')}</ul>` : ''}${x.msg ? `<p class="lmsg">${esc(x.msg)}</p>` : ''}
+        <div class="row"><button class="btn" data-a="ldone" data-v="${i}">${x.done ? L('أعده إلى الجديد', 'Mark as new') : L('علّمه: تم الرد', 'Mark as answered')}</button>${pendingDel === 'lead:' + x.id ? `<span class="confirm"><b>${L('حذف نهائي؟', 'Delete for good?')}</b><button class="btn" data-a="ldel" data-v="${i}" style="color:var(--bad);border-color:var(--bad)">${L('نعم، احذف', 'Yes, delete')}</button><button class="btn" data-a="cancel">${L('إلغاء', 'Cancel')}</button></span>` : `<button class="btn" data-a="laskdel" data-v="${i}">${icon('trash')} ${L('حذف', 'Delete')}</button>`}</div></div>`).join('') : `<div class="box"><p class="hint">${L('لا توجد طلبات بعد.', 'No requests yet.')}</p></div>`}`;
+  },
+  market: () => `${listBox(L('وعود الواجهة', 'Hero promises'), L('الشريط القصير تحت الواجهة.', 'The short strip under the hero.'), 'trust', b => iconSel(`${b}.icon`, L('الأيقونة', 'Icon')) + fBi(`${b}.text`, L('النص', 'Text')), 'trust', L('أضف وعداً', 'Add a promise'), x => tx(x.text))}
+    <div class="box"><h2>${L('أقسام المنتجات', 'Product categories')}</h2><p class="hint">${L('الاسم والسطر والصورة لكل قسم في الصفحة الرئيسية وصفحة المنتجات.', 'The name, line and photo of each category on the home and products pages.')}</p>${Object.keys(C.groups).map(g => `<div class="item"><div class="ihead"><span class="t">${esc(tx(C.groups[g]))}</span></div>${fBi(`groups.${g}`, L('الاسم', 'Name'))}${C.catInfo?.[g] ? fBi(`catInfo.${g}.sub`, L('السطر', 'Line'), 2) + photo(`catInfo.${g}.img`, L('الصورة', 'Photo')) + fSel(`catInfo.${g}.fit`, L('عرض الصورة', 'Photo display'), [['', L('منتج مقصوص (يظهر كاملاً)', 'Product cut-out (shown whole)')], ['cover', L('صورة تملأ البطاقة', 'Photo that fills the card')]], false) : ''}</div>`).join('')}</div>
+    ${listBox(L('حلول حسب المكان', 'Solutions by place'), L('المنتجات المختارة هنا تُضاف كلها إلى طلب الزائر بضغطة واحدة.', 'The products chosen here are all added to the visitor’s list with one tap.'), 'solutions', (b, x, i) => fBi(`${b}.title`, L('العنوان', 'Title')) + fBi(`${b}.text`, L('النص', 'Text'), 2) + fBi(`${b}.points`, L('النقاط — سطر لكل نقطة', 'Points — one per line'), 4) + photo(`${b}.img`, L('الصورة', 'Photo')) + `<div class="fld"><span>${L('المنتجات', 'Products')}</span><div class="chips">${solItems(x).map(id => { const p = C.products.find(q => q.id === id); return `<button class="chip" data-a="solrm" data-v="${i}:${esc(id)}" aria-label="${L('إزالة', 'Remove')} ${esc(tx(p?.name) || id)}">${esc(tx(p?.name) || id)} ✕</button>`; }).join('')}</div><select data-soladd="${i}"><option value="">${L('أضف منتجاً…', 'Add a product…')}</option>${C.products.filter(p => p.on !== false && !solItems(x).includes(p.id)).map(p => `<option value="${esc(p.id)}">${esc(tx(p.name))}</option>`).join('')}</select></div>`, 'solution', L('أضف حلاً', 'Add a solution'))}
+    ${listBox(L('الوكالة الرسمية', 'Official agency'), '', 'official.points', b => iconSel(`${b}.icon`, L('الأيقونة', 'Icon')) + fBi(`${b}.title`, L('العنوان', 'Title')) + fBi(`${b}.text`, L('النص', 'Text'), 2), 'offpoint', L('أضف نقطة', 'Add a point'))}
+    <div class="box">${photo('official.img', L('صورة شهادة التوزيع (تظهر بجانب النقاط)', 'Photo of the distribution certificate (shown beside the points)'))}${fBi('official.imgNote', L('نص تحت الصورة', 'Text under the photo'))}${fBi('official.cta', L('زر التحقق', 'Check button'))}</div>
+    ${listBox(L('خطوات العمل', 'How we work'), '', 'process', b => fBi(`${b}.title`, L('العنوان', 'Title')) + fBi(`${b}.text`, L('النص', 'Text'), 2), 'step', L('أضف خطوة', 'Add a step'))}
+    ${listBox(L('الأسئلة الشائعة', 'Questions and answers'), L('تظهر أيضاً لمحركات البحث.', 'Search engines can show these too.'), 'faq', b => fBi(`${b}.q`, L('السؤال', 'Question')) + fBi(`${b}.a`, L('الجواب', 'Answer'), 3), 'faq', L('أضف سؤالاً', 'Add a question'), x => tx(x.q))}`,
   home: () => `<div class="box"><h2>${L('العلامة', 'Brand')}</h2><div class="grid2">${fText('brand.name', L('اسم الشركة', 'Company name'), { dir: 'ltr' })}<label class="fld"><span>${L('اللون المميّز', 'Accent colour')}</span><input type="color" data-p="brand.accent" value="${esc(C.brand.accent || '#c9a25a')}"></label></div>${fBi('brand.tagline', L('السطر التعريفي', 'Tagline'))}
       ${fText('brand.simulatorUrl', L('رابط الجولة ثلاثية الأبعاد (اختياري)', '3D walkthrough link (optional)'), { dir: 'ltr', ph: 'https://…' })}</div>
     <div class="box"><h2>${L('الواجهة الرئيسية', 'Hero')}</h2>${fBi('hero.kicker', L('العنوان الصغير', 'Small heading'))}${fBi('hero.title', L('العنوان الرئيسي', 'Main headline'))}${fBi('hero.text', L('النص التعريفي', 'Introduction'), 4)}${fBi('hero.cta', L('الزر الأول', 'First button'))}${fBi('hero.cta2', L('الزر الثاني', 'Second button'))}</div>`,
@@ -76,7 +106,7 @@ const AREAS = {
       <button class="add" data-a="add" data-v="service">${icon('plus')} ${L('أضف خدمة', 'Add a service')}</button></div>`; },
   sections: () => `<div class="box"><h2>${L('أقسام الصفحة', 'Page sections')}</h2><p class="hint">${L('أظهر أو أخفِ أي قسم وغيّر ترتيبه.', 'Show or hide any section and change the order.')}</p>
       ${C.sections.map((s, i) => `<div class="secrow"><button class="sw ${s.on ? 'on' : ''}" data-a="tog" data-p="sections.${i}.on" aria-label="${L('إظهار', 'Show')}"></button><b>${esc(tx(UI.nav[s.id]))}</b>${listOps('sections', i, C.sections.length).replace(/<button class="ib bad"[^]*?<\/button>|<span class="confirm">[^]*?<\/span>/, '')}</div>`).join('')}</div>
-    <div class="box"><h2>${L('عناوين الأقسام', 'Section titles')}</h2>${Object.keys(C.blocks).map(k => `<div class="item"><div class="ihead"><span class="t">${esc(tx(UI.nav[k]))}</span></div>${fBi(`blocks.${k}.title`, L('العنوان', 'Title'))}${fBi(`blocks.${k}.sub`, L('الوصف', 'Subtitle'), 2)}</div>`).join('')}</div>`,
+    <div class="box"><h2>${L('عناوين الأقسام', 'Section titles')}</h2>${Object.keys(C.blocks).map(k => `<div class="item"><div class="ihead"><span class="t">${esc(tx(UI.nav[k]) || k)}</span></div>${fBi(`blocks.${k}.title`, L('العنوان', 'Title'))}${fBi(`blocks.${k}.sub`, L('الوصف', 'Subtitle'), 2)}</div>`).join('')}</div>`,
   products: () => {
     const list = C.products.map((p, i) => [p, i]).filter(([p]) => pCat === 'all' || p.cat === pCat);
     return `<div class="box"><div class="chips">${[['all', L('الكل', 'All')], ...Object.entries(CATS).map(([k, v]) => [k, v[LANG === 'ar' ? 0 : 1]])].map(([k, n]) => `<button class="chip ${pCat === k ? 'on' : ''}" data-a="pcat" data-v="${k}">${esc(n)} <span class="num">${k === 'all' ? C.products.length : C.products.filter(p => p.cat === k).length}</span></button>`).join('')}</div>
@@ -88,10 +118,14 @@ const AREAS = {
           ${p.cat === 'lock' ? fSel(`${base}.model`, L('طرق الفتح', 'Unlock methods'), [['face', L('مع التعرّف على الوجه', 'With face recognition')], ['finger', L('بصمة ورمز وبطاقة', 'Fingerprint, code, card')]], false) : ''}
           ${p.cat === 'climate' ? fSel(`${base}.model`, L('نوع الجهاز', 'Device type'), [['ac', L('وحدة تحكم بالمكيّف', 'AC controller')], ['ir', L('ريموت ذكي', 'Smart IR remote')]], true) : ''}
           ${p.cat === 'other' ? iconSel(`${base}.icon`, L('الأيقونة', 'Icon')) : ''}
-          ${p.cat === 'other' ? fSel(`${base}.group`, L('المجموعة في «منتجات أخرى»', 'Group in “More products”'), [['', L('أخرى', 'Other')], ...Object.entries(C.groups || {}).map(([k, v]) => [k, tx(v)])], false) : ''}</div>
+          ${p.cat === 'other' ? fSel(`${base}.group`, L('القسم في صفحة المنتجات', 'Category on the products page'), [['', L('أخرى', 'Other')], ...Object.entries(C.groups || {}).map(([k, v]) => [k, tx(v)])], false) : ''}
+          ${fSel(`${base}.fam`, L('المجموعة داخل القسم', 'Group inside the category'), [['', L('بدون', 'None')], ...Object.entries(C.families || {}).map(([k, v]) => [k, tx(v)])], false)}</div>
+          ${fSw(`${base}.star`, L('ضمن «مختارات من المعرض» في الصفحة الرئيسية', 'Among the picks on the home page'))}${fSw(`${base}.isNew`, L('علامة «جديد»', '“New” mark'))}
           ${safeUrl(p.img) ? `<div class="grid2">${fSel(`${base}.fit`, L('عرض الصورة', 'Photo display'), [['', L('صورة المنتج مقصوصة (تظهر كاملة)', 'Product cut-out (shown whole)')], ['cover', L('صورة بخلفية (تملأ الإطار)', 'Photo with background (fills the frame)')]], false)}</div>` : ''}
           ${fBi(`${base}.name`, L('الاسم', 'Name'))}${fBi(`${base}.desc`, L('الوصف', 'Description'), 3)}${fBi(`${base}.specs`, L('المواصفات — سطر لكل ميزة', 'Specifications — one per line'), 4)}
           <div class="fld"><span>${L('صورة المنتج (اختيارية — بدونها يظهر رسم واقعي للجهاز)', 'Product photo (optional — without one, a realistic drawing of the device is shown)')}</span><div class="imgs">${safeUrl(p.img) ? `<figure><img src="${esc(safeUrl(p.img))}" alt=""><div class="ops"><button data-a="rmimg" data-p="${base}.img" aria-label="${L('حذف الصورة', 'Remove photo')}">${icon('trash')}</button></div></figure>` : ''}<label class="upl">${icon('image')}<span>${L('ارفع صورة', 'Upload photo')}</span><input type="file" accept="image/*" hidden data-up="${base}.img"></label></div></div>
+          <div class="fld"><span>${L('الألوان والأشكال (اختياري) — لكل لون صورة', 'Colours and versions (optional) — each with a photo')}</span>${(p.vars || []).map((v, j) => `<div class="item"><div class="ihead"><span class="t">${esc(tx(v.n)) || '—'}</span>${listOps(`${base}.vars`, j, p.vars.length)}</div>${fBi(`${base}.vars.${j}.n`, L('الاسم', 'Name'))}<div class="grid2">${fText(`${base}.vars.${j}.c`, L('لون الدائرة', 'Dot colour'), { dir: 'ltr', ph: '#b07f45' })}</div>${photo(`${base}.vars.${j}.img`, L('الصورة', 'Photo'))}</div>`).join('')}<button class="add" data-a="addvar" data-v="${i}">${icon('plus')} ${L('أضف لوناً', 'Add a colour')}</button></div>
+          ${fText(`${base}.alias`, L('كلمات بحث إضافية (لا تظهر للزائر)', 'Extra search words (not shown to visitors)'))}
           ${fSw(`${base}.on`, L('ظاهر في الموقع', 'Visible on the site'))}` : ''}</div>`; }).join('')}
       <div class="box">${fBi('catalogNote', L('ملاحظة أسفل المنتجات', 'Note under the products'), 3)}</div>
       <button class="add" data-a="add" data-v="product">${icon('plus')} ${L('أضف منتجاً', 'Add a product')}</button>`;
@@ -102,9 +136,9 @@ const AREAS = {
         <div class="fld"><span>${L('الصور — الأولى هي صورة الغلاف', 'Photos — the first one is the cover')}</span><div class="imgs">${(p.images || []).map((im, j) => `<figure><img src="${esc(safeUrl(im))}" alt=""><div class="ops">${j > 0 ? `<button data-a="imgmv" data-p="${base}.images" data-i="${j}" data-d="-1" aria-label="${L('قبل', 'Earlier')}">${icon('up')}</button>` : ''}<button data-a="imgdel" data-p="${base}.images" data-i="${j}" aria-label="${L('حذف', 'Delete')}">${icon('trash')}</button></div></figure>`).join('')}<label class="upl">${icon('image')}<span>${L('ارفع صوراً', 'Upload photos')}</span><input type="file" accept="image/*" multiple hidden data-up="${base}.images"></label></div></div>
         ${fSw(`${base}.on`, L('ظاهر في الموقع', 'Visible on the site'))}${fSw(`${base}.sample`, L('مشروع توضيحي (مثال)', 'Placeholder (example)'))}` : ''}</div>`; }).join('')}
     <button class="add" data-a="add" data-v="project">${icon('plus')} ${L('أضف مشروعاً', 'Add a project')}</button>`,
-  contact: () => `<div class="box"><h2>${L('الفروع', 'Branches')}</h2><p class="hint">${L('كل رقم هاتف في سطر. الأرقام تظهر كأزرار اتصال.', 'One phone number per line. Numbers are shown as call buttons.')}</p>${(C.branches || []).map((b, i) => `<div class="item"><div class="ihead"><span class="thumb">${icon('pin')}</span><span class="t">${esc(tx(b.city))}</span>${listOps('branches', i, C.branches.length)}</div>${fBi(`branches.${i}.city`, L('اسم الفرع', 'Branch name'))}${fBi(`branches.${i}.address`, L('العنوان', 'Address'))}${fArea(`branches.${i}.phones`, L('الهواتف', 'Phone numbers'), 2, 'ltr')}</div>`).join('')}
+  contact: () => `<div class="box"><h2>${L('الفروع', 'Branches')}</h2><p class="hint">${L('كل رقم هاتف في سطر. عند إضافة رقم واتساب تظهر أزرار واتساب في كل الموقع.', 'One phone number per line. Once a WhatsApp number is added, WhatsApp buttons appear across the site.')}</p>${(C.branches || []).map((b, i) => `<div class="item"><div class="ihead"><span class="thumb">${icon('pin')}</span><span class="t">${esc(tx(b.city))}</span>${listOps('branches', i, C.branches.length)}</div>${fBi(`branches.${i}.city`, L('اسم الفرع', 'Branch name'))}${fBi(`branches.${i}.address`, L('العنوان', 'Address'))}${fArea(`branches.${i}.phones`, L('الهواتف', 'Phone numbers'), 2, 'ltr')}<div class="grid2">${fText(`branches.${i}.whatsapp`, L('رقم واتساب الفرع', 'Branch WhatsApp number'), { dir: 'ltr', ph: '0774 758 8588' })}${fText(`branches.${i}.map`, L('رابط الموقع على خرائط Google', 'Google Maps link'), { dir: 'ltr', ph: 'https://maps.app.goo.gl/…' })}</div></div>`).join('')}
       <button class="add" data-a="add" data-v="branch">${icon('plus')} ${L('أضف فرعاً', 'Add a branch')}</button></div>
-    <div class="box"><h2>${L('بيانات التواصل', 'Contact details')}</h2><p class="hint">${L('ما تتركه فارغاً لا يظهر في الموقع.', 'Anything left empty is not shown on the site.')}</p><div class="grid2">${fText('brand.phone', L('الهاتف', 'Phone'), { dir: 'ltr' })}${fText('brand.whatsapp', 'WhatsApp', { dir: 'ltr' })}${fText('brand.email', L('البريد الإلكتروني', 'Email'), { dir: 'ltr', type: 'email' })}${fText('brand.instagram', 'Instagram', { dir: 'ltr' })}${fText('brand.facebook', 'Facebook', { dir: 'ltr' })}</div>${fBi('brand.address', L('العنوان', 'Address'))}${fBi('brand.hours', L('ساعات العمل', 'Opening hours'))}</div>`,
+    <div class="box"><h2>${L('بيانات التواصل', 'Contact details')}</h2><p class="hint">${L('ما تتركه فارغاً لا يظهر في الموقع.', 'Anything left empty is not shown on the site.')}</p><div class="grid2">${fText('brand.phone', L('الهاتف', 'Phone'), { dir: 'ltr' })}${fText('brand.whatsapp', L('واتساب عام (إن لم يكن لكل فرع رقم)', 'General WhatsApp (if branches have none)'), { dir: 'ltr' })}${fText('brand.email', L('البريد الإلكتروني', 'Email'), { dir: 'ltr', type: 'email' })}${fText('brand.instagram', L('رابط Instagram', 'Instagram link'), { dir: 'ltr', ph: 'https://www.instagram.com/…' })}${fText('brand.facebook', L('رابط Facebook', 'Facebook link'), { dir: 'ltr', ph: 'https://www.facebook.com/…' })}</div>${fBi('brand.address', L('العنوان', 'Address'))}${fBi('brand.hours', L('ساعات العمل', 'Opening hours'))}</div>`,
   account: () => `<div class="box"><h2>${L('اسم المستخدم وكلمة المرور', 'Username and password')}</h2><p class="hint">${L('أنت مسجّل باسم', 'Signed in as')} <b>${esc(auth?.user || '')}</b>.</p>
     <form id="accform" class="grid2"><label class="fld"><span>${L('كلمة المرور الحالية', 'Current password')}</span><input type="password" id="a-old" autocomplete="current-password" required></label><label class="fld"><span>${L('اسم المستخدم الجديد', 'New username')}</span><input id="a-user" value="${esc(auth?.user || '')}" autocomplete="username" required dir="ltr"></label>
     <label class="fld"><span>${L('كلمة المرور الجديدة (8 أحرف على الأقل)', 'New password (at least 8 characters)')}</span><input type="password" id="a-pass" autocomplete="new-password" minlength="8" required></label><label class="fld"><span>${L('أعد كتابتها', 'Repeat it')}</span><input type="password" id="a-pass2" autocomplete="new-password" minlength="8" required></label>
@@ -213,7 +247,7 @@ function renderLogin(msg = '') {
 function render() {
   const cur = TABS.find(t => t[0] === tab), y = $('.content') ? scrollY : 0;
   $('#adm').innerHTML = `<div class="shell"><aside class="side" id="side"><div class="logo"><b>${esc(C.brand.name)}</b><small>${L('لوحة الإدارة', 'Admin panel')}</small></div>
-      ${TABS.map(([k, ic, n]) => `<button class="${tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${icon(ic)}${n[LANG === 'ar' ? 0 : 1]}</button>`).join('')}<div class="grow"></div>
+      ${TABS.map(([k, ic, n]) => `<button class="${tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${icon(ic)}${n[LANG === 'ar' ? 0 : 1]}${k === 'leads' ? `<b class="lbadge" id="lbadge" ${newLeads() ? '' : 'hidden'}>${newLeads()}</b>` : ''}</button>`).join('')}<div class="grow"></div>
       <button data-a="lang">${icon('globe')}${LANG === 'ar' ? 'English' : 'العربية'}</button><button data-a="theme">${icon(isDark() ? 'sun' : 'moon')}${isDark() ? L('الوضع النهاري', 'Light mode') : L('الوضع الليلي', 'Dark mode')}</button><button data-a="logout">${icon('logout')}${L('تسجيل الخروج', 'Sign out')}</button></aside>
     <div class="main"><div class="bar"><button class="ib menu-btn" data-a="menu" aria-label="${L('القائمة', 'Menu')}">${icon('grid')}</button><h1>${cur[2][LANG === 'ar' ? 0 : 1]}</h1><span class="state ${dirty ? 'dirty' : ''}" id="savestate">${dirty ? L('تعديلات غير محفوظة', 'Unsaved changes') : L('كل شيء محفوظ', 'All saved')}</span>
       <a class="btn" href="index.html" target="_blank" rel="noopener">${icon('eye')} ${L('معاينة', 'Preview')}</a><button class="btn pri" data-a="save" ${busy ? 'disabled' : ''}>${icon('save')} ${L('حفظ', 'Save')}</button></div>
@@ -229,14 +263,29 @@ const NEW = {
   ref: () => (C.orvibo.refs = C.orvibo.refs || []).push({ img: '', place: { ar: '', en: '' }, text: { ar: '', en: '' } }),
   warranty: () => C.support.cards.push({ title: { ar: '', en: '' }, text: { ar: '', en: '' } }),
   service: () => C.support.points.push({ icon: 'support', title: { ar: '', en: '' }, text: { ar: '', en: '' } }),
-  branch: () => (C.branches = C.branches || []).push({ id: uid('br_'), city: { ar: '', en: '' }, address: { ar: '', en: '' }, phones: '' }),
+  branch: () => (C.branches = C.branches || []).push({ id: uid('br_'), city: { ar: '', en: '' }, address: { ar: '', en: '' }, phones: '', whatsapp: '', map: '' }),
+  trust: () => (C.trust = C.trust || []).push({ icon: 'shield', text: { ar: '', en: '' } }),
+  solution: () => (C.solutions = C.solutions || []).push({ id: uid('s_'), icon: 'home', img: '', title: { ar: '', en: '' }, text: { ar: '', en: '' }, points: { ar: '', en: '' }, items: '' }),
+  offpoint: () => C.official.points.push({ icon: 'shield', title: { ar: '', en: '' }, text: { ar: '', en: '' } }),
+  step: () => (C.process = C.process || []).push({ title: { ar: '', en: '' }, text: { ar: '', en: '' } }),
+  faq: () => (C.faq = C.faq || []).push({ q: { ar: '', en: '' }, a: { ar: '', en: '' } }),
   adv: () => C.orvibo.advantages.push({ icon: 'spark', title: { ar: '', en: '' }, text: { ar: '', en: '' } }),
   cript: () => C.cri.points.push({ title: { ar: '', en: '' }, text: { ar: '', en: '' } }),
   row: () => C.orvibo.rows.push({ label: { ar: '', en: '' }, cells: [0, 1, 2].map(() => [2, { ar: '', en: '' }]) }),
   product: () => { const id = uid('p_'); C.products.push({ id, cat: pCat === 'all' ? 'other' : pCat, fixture: 'down', model: pCat === 'lock' ? 'face' : 'x', icon: 'box', on: true, name: { ar: '', en: '' }, desc: { ar: '', en: '' }, specs: { ar: '', en: '' }, img: '' }); openItems.add(id); },
   project: () => { const id = uid('pr_'); C.projects.unshift({ id, on: true, sample: false, title: { ar: '', en: '' }, place: { ar: '', en: '' }, type: { ar: '', en: '' }, year: String(new Date().getFullYear()), desc: { ar: '', en: '' }, devices: { ar: '', en: '' }, images: [] }); openItems.add(id); },
 };
+// one cell of the downloaded table; a leading sign would be read as a formula by spreadsheets
+const cell = v => { let t = String(v ?? '').replace(/\r?\n/g, ' '); if (/^[=+\-@\t]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
 const ACT = {
+  lrefresh: () => { LEADS = null; render(); refreshLeads(); },
+  ldone: async v => { const x = LEADS[+v]; try { await updateLead(x.id, !x.done); x.done = !x.done; render(); } catch (e) { toast(L('لم يُحفظ. حاول مرة أخرى.', 'Not saved. Please try again.')); } },
+  laskdel: v => { pendingDel = 'lead:' + LEADS[+v].id; render(); },
+  ldel: async v => { const x = LEADS[+v]; try { await deleteLead(x.id); LEADS.splice(+v, 1); pendingDel = null; render(); toast(L('حُذف الطلب', 'Request deleted')); } catch (e) { toast(L('لم يُحذف. حاول مرة أخرى.', 'Not deleted. Please try again.')); } },
+  lcsv: () => { const rows = [[L('التاريخ', 'Date'), L('رقم الطلب', 'Number'), L('النوع', 'Kind'), L('الاسم', 'Name'), L('الهاتف', 'Phone'), L('المدينة', 'City'), L('المكان', 'Place'), L('المرحلة', 'Stage'), L('المنتجات', 'Products'), L('الرقم التسلسلي', 'Serial'), L('ملاحظات', 'Notes'), L('الحالة', 'Status')], ...LEADS.map(x => [when(x.at), x.ref, L(...(LKIND[x.kind] || LKIND.quote)), x.name, x.phone.replace(/^(0\d{3})(\d{3})(\d{4})$/, '$1 $2 $3'), x.city, x.place, x.stage, (x.items || []).map(y => `${y.n} × ${y.q}`).join('; '), x.serial, x.msg, x.done ? L('تم الرد', 'Answered') : L('جديد', 'New')])];
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = 'digital-home-requests.csv'; document.body.appendChild(a); a.click(); a.remove(); },
+  addvar: v => { const p = C.products[+v]; (p.vars = p.vars || []).push({ n: { ar: '', en: '' }, c: '#888888', img: '' }); markDirty(); render(); },
+  solrm: v => { const [i, id] = v.split(':'), x = C.solutions[+i]; x.items = solItems(x).filter(y => y !== id).join(' '); markDirty(); render(); },
   zscene: v => { scKey = v; zTool = null; zTmp = null; zSel = -1; render(); },
   ztool: v => { zTool = v || null; zTmp = null; const f = $('#zfix'); if (f) zFix = f.value; render(); },
   zsel: v => { zSel = +v; render(); },
@@ -276,6 +325,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target, p = t.dataset?.p;
+  if (t.dataset?.soladd) { const x = C.solutions[+t.dataset.soladd]; if (t.value) { x.items = [...solItems(x), t.value].join(' '); markDirty(); render(); } return; }
   if (t.id === 'zfix') { zFix = t.value; return; }
   if (p && t.tagName === 'SELECT') { const v = t.value; setP(p, /^\d+$/.test(v) && /cells\.\d+\.0$/.test(p) ? +v : v); markDirty(); if (t.dataset.re) render(); return; }
   if (t.dataset?.up) {
@@ -294,7 +344,7 @@ document.addEventListener('submit', async e => {
     try {
       if (mode === 'local' && !auth.configured) { if (p.length < 8) throw new Error(L('كلمة المرور قصيرة (8 أحرف على الأقل).', 'Password too short (at least 8 characters).')); if (p !== $('#l-pass2').value) throw new Error(L('كلمتا المرور غير متطابقتين.', 'The passwords do not match.')); await createLocalAccount(u, p); }
       else await login(u, p);
-      auth = await authState(); render();
+      auth = await authState(); render(); refreshLeads();
     } catch (x) { err.textContent = x.message === 'wrong' || x.message === 'invalid' ? L('اسم المستخدم أو كلمة المرور غير صحيحة.', 'Wrong username or password.') : x.message === 'locked' ? L('محاولات كثيرة. انتظر 15 دقيقة ثم حاول مجدداً.', 'Too many attempts. Wait 15 minutes and try again.') : x.message; }
   }
   if (e.target.id === 'accform') {
@@ -309,6 +359,6 @@ addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.retur
 (async () => {
   applyChrome(); sprite();
   mode = await detect(); [C, auth] = await Promise.all([loadContent(), authState()]);
-  auth.user ? render() : renderLogin();
+  if (auth.user) { render(); refreshLeads(); } else renderLogin();
   window.DHADMIN = { get C() { return C; } };
 })();

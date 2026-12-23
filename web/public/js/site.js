@@ -4,8 +4,9 @@
 import { sprite, icon } from './icons.js';
 import { loadContent } from './store.js';
 import { UI, DEFAULT_CONTENT } from './content.js';
+import { C, LANG, setContent, tx, L, esc, clamp, $, safeUrl, lines, head, prods, thumb, specs, sw, chips, rich, stats, tagRow, telHref } from './base.js';
+import { ACT, setPage, header, footer, bar, band, chrome, card, catKeys, catName, byCat, allProducts, findProduct, shopUrl, homeUrl, sectionOn, branches, branchCards, openProduct } from './shop.js';
 import { makePhoto, makeCRIPhoto, fixtureHasColour, TV_CHANNELS } from './photo.js';
-import { deviceArt, artKey } from './devices.js';
 
 // the official ORVIBO product photos used as live devices: where the screen and the keys are on each photo (in %)
 const REAL = {
@@ -18,22 +19,6 @@ const REAL = {
     finger: { src: 'img/products/lock-c1-pad.webp', cols: [16.4, 27.9, 37.3], rows: [9.5, 19.3, 28.4, 38.4], k: 8.5, extra: [['card', 27.9, 53.1, 'card'], ['fp', 36.5, 88.4, 'fp']] } },
 };
 const realLock = m => { const r = REAL.inside[m] || REAL.inside.face; return `<span class="lkwrap"><img class="lockimg" src="${r.src}" alt="${r.name}" draggable="false">${r.scr ? `<span class="lkscr" style="left:${r.scr[0]}%;top:${r.scr[1]}%;width:${r.scr[2]}%;height:${r.scr[3]}%"></span>` : ''}</span>`; };
-
-let C = null, LANG = 'ar';
-try { LANG = localStorage.getItem('dh-lang') || 'ar'; } catch (e) { /* storage blocked */ }
-const tx = o => (o && typeof o === 'object') ? (o[LANG] || o[LANG === 'ar' ? 'en' : 'ar'] || '') : (o || '');
-const L = (ar, en) => (LANG === 'ar' ? ar : en);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const $ = s => document.querySelector(s);
-const safeUrl = u => /^(https?:|data:image\/|\/api\/img\/|blob:|img\/)/i.test(u || '') && !/["'<>\\]/.test(u) ? u : '';
-const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
-
-// ---------- theme ----------
-function applyTheme(t) { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
-let THEME = null; try { THEME = localStorage.getItem('dh-theme'); } catch (e) { /* ignore */ }
-applyTheme(THEME);
-const isDark = () => THEME ? THEME === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
 
 // ---------- demo states (kept when the language changes) ----------
 const S = {
@@ -69,25 +54,14 @@ function sceneOf(id) {
 }
 
 // ---------- page ----------
-const NAV = s => tx(UI.nav[s.id]);
-const head = b => `<div class="shead"><h2>${esc(tx(b.title))}</h2>${tx(b.sub) ? `<p>${esc(tx(b.sub))}</p>` : ''}</div>`;
-const prods = cat => C.products.filter(p => p.cat === cat && p.on !== false);
-const shape = "this.classList.add(this.naturalWidth/this.naturalHeight>1.7?'wide':this.naturalWidth/this.naturalHeight<.7?'tall':'std')";
-const thumb = (p, ic) => safeUrl(p.img) ? `<img class="pimg ${p.fit === 'cover' ? 'cover' : ''}" src="${esc(safeUrl(p.img))}" alt="${esc(tx(p.name))}" loading="lazy" onload="${shape}">` : artKey(p) ? deviceArt(artKey(p)) : icon(ic || p.icon || 'bulb');
 const pcard = (p, act, sel, ic) => `<button class="pc ${sel ? 'on' : ''}" data-a="${act}" data-v="${esc(p.id)}"><span class="thumb">${thumb(p, ic)}</span><b>${rich(tx(p.name))}</b><small>${rich(tx(p.desc))}</small></button>`;
 const pview = p => `<div class="pview">${thumb(p)}</div><h3>${rich(tx(p.name))}</h3><p class="desc">${rich(tx(p.desc))}</p>${specs(p)}`;
-const specs = p => lines(tx(p.specs)).length ? `<ul class="specs">${lines(tx(p.specs)).map(s => `<li><span>${rich(s)}</span></li>`).join('')}</ul>` : '';
-const sw = (on, a, v = '', lbl = '') => `<button class="sw ${on ? 'on' : ''}" data-a="${a}" data-v="${v}" aria-pressed="${!!on}" aria-label="${esc(lbl || L('تشغيل أو إيقاف', 'On or off'))}"></button>`;
-const chips = (items, cur, a) => `<div class="chips">${items.map(([v, l]) => `<button class="chip ${String(v) === String(cur) ? 'on' : ''}" data-a="${a}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
 const COLORS = ['#ff3b3b', '#ff9a3a', '#ffd84a', '#3ddc6a', '#33d6ff', '#3a5cff', '#a04aff', '#ff3bb0'];
 const demo = (id, key, alt) => `<section class="section ${alt ? 'alt' : ''}" id="${id}"><div class="wrap">${head(C.blocks[id])}<div class="demo"><div class="stage" id="st-${key}"></div><div class="side"><div class="dock" id="dk-${key}"></div><div class="panel" id="pn-${key}"></div></div></div></div></section>`;
 
-// model numbers, sizes such as 86×86×38 and names like Wi-Fi 2.4 GHz keep their left-to-right order inside Arabic text
-const rich = s => { let out = '', last = 0; s = String(s ?? '').replace(/Wi-Fi/g, 'Wi\u2011Fi'); for (const m of s.matchAll(/[−+]?[A-Za-z0-9][A-Za-z0-9.,×/+°%–\u2011-]*(?:\s(?:[≥≤/+]\s)?[A-Za-z0-9][A-Za-z0-9.×/+°–\u2011-]*)*/g)) { const r = m[0].replace(/[.,]+$/, ''); out += esc(s.slice(last, m.index)) + (/[A-Za-z×]|^[−+]/.test(r) ? `<bdi dir="ltr">${esc(r)}</bdi>` : esc(r)); last = m.index + r.length; } return out + esc(s.slice(last)); };
-const stats = list => list && list.length ? `<div class="stats">${list.map(s => `<div><b class="num" dir="ltr">${esc(s.n)}</b><span>${esc(tx(s.label))}</span></div>`).join('')}</div>` : '';
-const tagRow = (title, text) => lines(text).length ? `<div class="tagrow"><h3>${esc(tx(title))}</h3><div class="tags">${lines(text).map(x => `<span dir="ltr">${esc(x)}</span>`).join('')}</div></div>` : '';
-// 0774 758 8588 → +964 774 758 8588, so the call link also works from abroad
-const telHref = n => { const d = String(n).replace(/[^\d+]/g, ''); return 'tel:' + (d.startsWith('+') ? d : d.startsWith('00') ? '+' + d.slice(2) : d.startsWith('0') ? '+964' + d.slice(1) : d); };
+
+// the live scenes, with the icon each one has in the "Try it" strip
+const LIVE = { lighting: 'bulb', cri: 'sun', mixpad: 'panel', lock: 'lock', curtain: 'curtain', climate: 'ac', remote: 'phone' };
 
 const SECTIONS = {
   about: () => `<section class="section" id="about"><div class="wrap">${head({ title: C.about.title })}<div class="about"><p class="body">${esc(tx(C.about.body))}</p>
@@ -114,40 +88,39 @@ const SECTIONS = {
   curtain: () => demo('curtain', 'curtain', true),
   climate: () => demo('climate', 'climate'),
   remote: () => `<section class="section alt" id="remote"><div class="wrap">${head(C.blocks.remote)}<div class="phoneblk"><div class="phone"><div class="scr app" id="pn-remote"></div></div><div class="stage" id="st-remote"></div></div><div class="plist" style="margin-top:18px">${prods('remote').map(p => `<div class="card prow"><span class="thumb">${thumb(p, 'phone')}</span><div><h3>${esc(tx(p.name))}</h3><p>${esc(tx(p.desc))}</p>${specs(p)}</div></div>`).join('')}</div></div></section>`,
-  catalog: () => { const ps = prods('other'); if (!ps.length) return ''; const G = C.groups || {};
-    const card = p => `<article class="prod pcard"><div class="ph">${thumb(p, p.icon || 'box')}</div><div class="in">${G[p.group] ? `<span class="kind">${esc(tx(G[p.group]))}</span>` : ''}<h3>${rich(tx(p.name))}</h3><p class="desc">${rich(tx(p.desc))}</p>${specs(p)}</div></article>`;
-    const keys = [...Object.keys(G).filter(g => ps.some(p => p.group === g)), ...(ps.some(p => !G[p.group]) ? ['_'] : [])];
-    const cur = S.cat === '*' || keys.includes(S.cat) ? S.cat : keys[0];
-    return `<section class="section" id="catalog"><div class="wrap">${head(C.blocks.catalog)}
-      ${keys.length > 1 ? `<div class="chips catchips">${[...keys, '*'].map(g => `<button class="chip ${g === cur ? 'on' : ''}" data-a="catg" data-v="${esc(g)}" aria-pressed="${g === cur}">${esc(g === '*' ? L('الكل', 'All') : g === '_' ? L('أخرى', 'Other') : tx(G[g]))} <span class="num">${g === '*' ? ps.length : ps.filter(p => g === '_' ? !G[p.group] : p.group === g).length}</span></button>`).join('')}</div>` : ''}
-      ${keys.filter(g => cur === '*' || g === cur).map(g => `<div class="catgroup" id="cat-${g}">${keys.length > 1 ? `<h3 class="cath">${esc(g === '_' ? L('أخرى', 'Other') : tx(G[g]))}</h3>` : ''}<div class="grid3">${ps.filter(p => g === '_' ? !G[p.group] : p.group === g).map(card).join('')}</div></div>`).join('')}${tx(C.catalogNote) ? `<p class="note">${esc(tx(C.catalogNote))}</p>` : ''}</div></section>`; },
+  catalog: () => { const keys = catKeys(); return `<section class="section" id="catalog"><div class="wrap">${head(C.blocks.catalog)}
+    <div class="ctiles">${keys.map(g => { const i = C.catInfo?.[g] || {}, n = byCat(g).length; return `<a class="ctile ${i.fit === 'cover' ? 'photo' : 'cut'} t-${esc(g)}" href="${esc(shopUrl({ c: g }))}">${safeUrl(i.img) ? `<img src="${esc(safeUrl(i.img))}" alt="" loading="lazy">` : ''}<span class="cin"><b>${esc(catName(g))}</b><small>${esc(tx(i.sub))}</small><em><span class="num">${n}</span> ${L(n > 10 ? 'منتجاً' : 'منتجات', 'products')}</em></span></a>`; }).join('')}
+    <a class="ctile all" href="${esc(shopUrl())}"><span class="cin"><b>${L('كل المنتجات', 'All products')}</b><small>${L('ابحث بالاسم أو الموديل في الكتالوج الكامل.', 'Search the full catalogue by name or model.')}</small><em><span class="num">${allProducts().length}</span> ${L('منتجاً', 'products')}</em></span></a></div></div></section>`; },
+  picks: () => { const ps = allProducts().filter(p => p.star); return ps.length ? `<section class="section" id="picks"><div class="wrap">${head(C.blocks.picks)}<div class="rail" tabindex="0" role="region" aria-label="${esc(tx(C.blocks.picks.title))}">${ps.map(card).join('')}</div><p class="after"><a class="btn" href="${esc(shopUrl())}">${L('شاهد كل المنتجات', 'See all products')}</a></p></div></section>` : ''; },
+  live: () => { const on = C.sections.filter(x => x.on && LIVE[x.id]); return on.length ? `<section class="section livehead" id="live"><div class="wrap">${head(C.blocks.live)}<div class="livechips">${on.map(x => `<a href="#${x.id}">${icon(LIVE[x.id])}<span>${esc(tx(UI.nav[x.id]))}</span></a>`).join('')}</div></div></section>` : ''; },
+  solutions: () => `<section class="section" id="solutions"><div class="wrap">${head(C.blocks.solutions)}<div class="sols">${(C.solutions || []).filter(s => s.on !== false).map(s => { const items = String(s.items || '').split(/[\s,]+/).map(findProduct).filter(Boolean); return `<article class="sol">${safeUrl(s.img) ? `<img class="solimg" src="${esc(safeUrl(s.img))}" alt="" loading="lazy">` : ''}<div class="in"><h3>${esc(tx(s.title))}</h3><p>${esc(tx(s.text))}</p><ul class="ticks">${lines(tx(s.points)).map(x => `<li>${icon('check')}<span>${rich(x)}</span></li>`).join('')}</ul>
+      ${items.length ? `<div class="solitems">${items.map(p => `<button data-a="product" data-v="${esc(p.id)}" title="${esc(tx(p.name))}" aria-label="${esc(tx(p.name))}" class="thumb pc">${`<span class="thumb">${thumb(p, p.icon || 'box')}</span>`}</button>`).join('')}</div><div class="pact"><button class="btn sm pri" data-a="addset" data-v="${esc(s.id)}">${icon('plus')}${L('أضف المجموعة إلى طلبي', 'Add this set to my list')}</button></div>` : ''}</div></article>`; }).join('')}</div></div></section>`,
+  official: () => { const o = C.official; return `<section class="section" id="official"><div class="wrap">${head(C.blocks.official)}<div class="offi ${safeUrl(o.img) ? 'has' : ''}"><div class="cards">${o.points.map(p => `<div class="card">${icon(p.icon)}<h3>${esc(tx(p.title))}</h3><p>${esc(tx(p.text))}</p></div>`).join('')}</div>${safeUrl(o.img) ? `<figure><img src="${esc(safeUrl(o.img))}" alt="${esc(tx(o.imgNote))}" loading="lazy"><figcaption>${esc(tx(o.imgNote))}</figcaption></figure>` : ''}</div><p class="after"><button class="btn pri" data-a="request" data-v="verify">${icon('fp')}${esc(tx(o.cta))}</button></p></div></section>`; },
+  process: () => `<section class="section" id="process"><div class="wrap">${head(C.blocks.process)}<ol class="steps">${C.process.map(p => `<li><h3>${esc(tx(p.title))}</h3><p>${esc(tx(p.text))}</p></li>`).join('')}</ol></div></section>`,
+  faq: () => C.faq.length ? `<section class="section" id="faq"><div class="wrap">${head(C.blocks.faq)}<div class="faq">${C.faq.map(f => `<details><summary><span>${rich(tx(f.q))}</span></summary><p>${rich(tx(f.a))}</p></details>`).join('')}</div></div></section>` : '',
   projects: () => { const ps = C.projects.filter(p => p.on !== false); return `<section class="section alt" id="projects"><div class="wrap">${head(C.blocks.projects)}${ps.length ? `<div class="grid3">${ps.map(p => { const more = safeUrl(p.images?.[0]) || tx(p.desc), tag = more ? 'button' : 'div'; return `<${tag} class="prod proj ${safeUrl(p.images?.[0]) ? '' : 'nophoto'}" ${more ? `data-a="proj" data-v="${esc(p.id)}"` : ''}><div class="ph">${safeUrl(p.images?.[0]) ? `<img src="${esc(safeUrl(p.images[0]))}" alt="" loading="lazy">` : icon('home')}${p.sample ? `<span class="tag">${L('مثال توضيحي', 'Example')}</span>` : ''}</div><div class="in"><h3>${esc(tx(p.title))}</h3><span class="meta">${[tx(p.type), tx(p.place), p.year].filter(Boolean).map(esc).join(' · ')}</span>${tx(p.desc) ? `<p class="desc">${esc(tx(p.desc).slice(0, 150))}${tx(p.desc).length > 150 ? '…' : ''}</p>` : ''}</div></${tag}>`; }).join('')}</div>` : `<div class="empty">${L('قريباً: صور من المشاريع التي نفّذناها.', 'Coming soon: photos from the projects we have delivered.')}</div>`}</div></section>`; },
   support: () => { const s = C.support; if (!s) return ''; return `<section class="section" id="support"><div class="wrap">${head(C.blocks.support)}
     <div class="cards three warranty">${s.cards.map(c => `<div class="card"><b class="big">${esc(tx(c.title))}</b><p>${esc(tx(c.text))}</p></div>`).join('')}</div>${tx(s.note) ? `<p class="note">${esc(tx(s.note))}</p>` : ''}
     <div class="cards" style="margin-top:18px">${s.points.map(p => `<div class="card">${icon(p.icon)}<h3>${esc(tx(p.title))}</h3><p>${esc(tx(p.text))}</p></div>`).join('')}</div></div></section>`; },
-  contact: () => { const b = C.brand, br = (C.branches || []).filter(x => x.on !== false && (tx(x.address) || lines(x.phones).length)), items = [['phone', L('الهاتف', 'Phone'), b.phone], ['chat', 'WhatsApp', b.whatsapp], ['mail', L('البريد', 'Email'), b.email], ['pin', L('العنوان', 'Address'), tx(b.address)], ['clock', L('ساعات العمل', 'Opening hours'), tx(b.hours)], ['globe', 'Instagram', b.instagram], ['globe', 'Facebook', b.facebook]].filter(i => i[2]);
-    const val = (ic, v) => ic === 'mail' ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : ic === 'phone' ? `<a href="${esc(telHref(v))}" dir="ltr">${esc(v)}</a>` : esc(v);
-    return `<section class="section alt" id="contact"><div class="wrap">${head(C.blocks.contact)}
-      ${br.length ? `<div class="contact branches">${br.map(x => `<div class="card">${icon('pin')}<h3>${esc(tx(x.city))}</h3><p>${esc(tx(x.address))}</p><div class="tels">${lines(x.phones).map(n => `<a href="${esc(telHref(n))}" dir="ltr">${icon('phone')}<span class="num">${esc(n)}</span></a>`).join('')}</div></div>`).join('')}</div>` : ''}${items.length ? `<div class="contact">${items.map(([ic, l, v]) => `<div class="card">${icon(ic)}<small>${esc(l)}</small><b>${val(ic, v)}</b></div>`).join('')}</div>` : br.length ? '' : `<div class="empty">${esc(C.brand.name)} — ${esc(tx(C.brand.tagline))}</div>`}</div></section>`; },
+  contact: () => { const b = C.brand, soc = u => { try { return '@' + new URL(u).pathname.split('/').filter(Boolean)[0]; } catch (e) { return u; } }, items = [['phone', L('الهاتف', 'Phone'), b.phone], ['mail', L('البريد', 'Email'), b.email], ['pin', L('العنوان', 'Address'), tx(b.address)], ['clock', L('ساعات العمل', 'Opening hours'), tx(b.hours)], ['image', 'Instagram', b.instagram], ['globe', 'Facebook', b.facebook]].filter(i => i[2]);
+    const val = (ic, l, v) => ic === 'mail' ? `<a href="mailto:${esc(v)}" dir="ltr">${esc(v)}</a>` : ic === 'phone' ? `<a href="${esc(telHref(v))}" dir="ltr">${esc(v)}</a>` : safeUrl(v) ? `<a href="${esc(safeUrl(v))}" target="_blank" rel="noopener" dir="ltr">${esc(l === 'Facebook' ? 'Facebook' : soc(v))}</a>` : esc(v);
+    return `<section class="section" id="contact"><div class="wrap">${head(C.blocks.contact)}
+      ${branches().length ? `<div class="contact branches">${branchCards()}</div>` : ''}${items.length ? `<div class="contact">${items.map(([ic, l, v]) => `<div class="card">${icon(ic)}<small>${esc(l)}</small><b>${val(ic, l, v)}</b></div>`).join('')}</div>` : ''}</div></section>`; },
 };
 
 function render() {
-  document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
-  document.title = `${C.brand.name} · ${tx(C.brand.tagline)}`;
-  if (C.brand.accent) document.documentElement.style.setProperty('--accent', C.brand.accent); else document.documentElement.style.removeProperty('--accent');
-  const on = C.sections.filter(s => s.on && SECTIONS[s.id]);
-  $('#app').innerHTML = `
-  <header class="top"><div class="wrap"><a class="logo" href="#home"><b>${esc(C.brand.name)}</b><small>${esc(tx(C.brand.tagline))}</small></a>
-    <nav>${on.filter(s => s.id !== 'catalog' || prods('other').length).map(s => `<a href="#${s.id}">${esc(NAV(s))}</a>`).join('')}</nav>
-    <button class="tbtn" data-a="lang">${icon('globe')}${LANG === 'ar' ? 'English' : 'العربية'}</button>
-    <button class="tbtn" data-a="theme" aria-label="${L('الوضع الليلي أو النهاري', 'Dark or light mode')}">${icon(isDark() ? 'sun' : 'moon')}</button></div></header>
+  chrome(); document.title = `${C.brand.name} · ${tx(C.brand.tagline)}`;
+  const on = C.sections.filter(s => s.on && SECTIONS[s.id]); let n = 0;
+  // backgrounds alternate from section to section, whatever order the admin puts them in
+  const html = on.map(s => { const h = SECTIONS[s.id](); if (!h) return ''; const alt = n % 2 ? ' alt' : ''; if (s.id !== 'live') n++; return h.replace(/^<section class="section(?: alt)?/, `<section class="section${alt}`); }).join('');
+  $('#app').innerHTML = `${header()}
   <main id="home">
-    <div class="wrap"><div class="hero"><div><div class="kicker">${esc(tx(C.hero.kicker))}</div><h1>${esc(tx(C.hero.title))}</h1><p>${esc(tx(C.hero.text))}</p>
-      <div class="ctas"><a class="btn pri" href="#lighting">${esc(tx(C.hero.cta))}</a><a class="btn" href="#contact">${esc(tx(C.hero.cta2))}</a>${safeUrl(C.brand.simulatorUrl) ? `<a class="btn" href="${esc(safeUrl(C.brand.simulatorUrl))}" target="_blank" rel="noopener">${L('جولة ثلاثية الأبعاد', '3D walkthrough')}</a>` : ''}</div></div>
-      <div class="stage" id="st-hero"></div></div></div>
-    ${on.map(s => SECTIONS[s.id]()).join('')}
-  </main>
-  <footer><div class="wrap"><span>© ${new Date().getFullYear()} ${esc(C.brand.name)} — ${esc(tx(C.brand.tagline))}</span><a href="admin.html">${L('لوحة الإدارة', 'Admin')}</a></div></footer>
+    <div class="wrap"><div class="hero"><div><div class="kicker">${esc(tx(C.hero.kicker))}</div><h1>${esc(tx(C.hero.title))}</h1><p>${rich(tx(C.hero.text))}</p>
+      <div class="ctas"><a class="btn pri" href="${esc(shopUrl())}">${esc(tx(C.hero.cta))}</a><button class="btn" data-a="request" data-v="design">${esc(tx(C.hero.cta2))}</button>${safeUrl(C.brand.simulatorUrl) ? `<a class="btn" href="${esc(safeUrl(C.brand.simulatorUrl))}" target="_blank" rel="noopener">${L('جولة ثلاثية الأبعاد', '3D walkthrough')}</a>` : ''}</div></div>
+      <div class="stage" id="st-hero"></div></div>
+      ${C.trust?.length ? `<ul class="trust">${C.trust.map(x => `<li>${icon(x.icon)}<span>${esc(tx(x.text))}</span></li>`).join('')}</ul>` : ''}</div>
+    ${html}
+  </main>${band()}${footer()}${bar()}
   <div id="modal" class="modal" hidden></div>`;
   mountAll();
 }
@@ -547,9 +520,7 @@ function drawModal() {
 //  EVENTS
 // ============================================================================================
 const lfix = () => lightProd()?.fixture;
-const ACT = {
-  lang: () => { LANG = LANG === 'ar' ? 'en' : 'ar'; try { localStorage.setItem('dh-lang', LANG); } catch (e) { /* ignore */ } const y = scrollY; render(); scrollTo(0, y); },
-  theme: () => { THEME = isDark() ? 'light' : 'dark'; try { localStorage.setItem('dh-theme', THEME); } catch (e) { /* ignore */ } applyTheme(THEME); const b = document.querySelector('[data-a=theme]'); if (b) b.innerHTML = icon(isDark() ? 'sun' : 'moon'); },
+Object.assign(ACT, {
   lsel: v => selLight(v),
   lpow: () => { const f = lfix(); R.light.set({ [f]: { on: !R.light.st[f].on } }); keep('light', R.light); dockLight(); },
   lrgb: v => { const f = lfix(); R.light.set({ [f]: { on: true, rgb: v || null } }); keep('light', R.light); dockLight(); },
@@ -562,15 +533,12 @@ const ACT = {
   clights: () => { const r = R.curtain, on = !r.fixtures().some(f => r.st[f].on); r.fixtures().forEach(f => r.set({ [f]: { on } })); keep('curtain', r); dockCurtain(); },
   acpow: () => clAct('acpow'), acset: v => clAct('acset', v), acmode: v => clAct('acmode', v), acfan: v => clAct('acfan', v), acswing: () => clAct('acswing'),
   ph: v => phAct(v),
-  catg: v => { S.cat = v; const el = $('#catalog'); if (el) { el.outerHTML = SECTIONS.catalog(); $(`#catalog [data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true }); } }, proj: v => openProject(v), gal: v => { gal.i += +v + 100; drawModal(); }, mclose: () => { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; },
+  proj: v => openProject(v), gal: v => { gal.i += +v + 100; drawModal(); }, mclose: () => { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; },
   criflick: () => { S.cri.flicker = !S.cri.flicker; R.cri.flicker(S.cri.flicker); const b = document.querySelector('[data-a=criflick]'); if (b) { b.classList.toggle('on', S.cri.flicker); b.setAttribute('aria-pressed', S.cri.flicker); } },
   crijump: v => { const from = S.cri.x, to = +v, t0 = performance.now(); const step = n => { const k = Math.min(1, (n - t0) / 600), e = 1 - Math.pow(1 - k, 3); R.cri.split(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); },
   noop: () => { },
-};
-document.addEventListener('click', e => {
-  const t = e.target.closest('[data-a]'); if (!t) { if (e.target.id === 'modal') ACT.mclose(); return; }
-  ACT[t.dataset.a]?.(t.dataset.v);
 });
+document.addEventListener('click', e => { if (e.target.id === 'modal') ACT.mclose(); });
 const INP = {
   lbri: v => { const f = lfix(); R.light.set({ [f]: { on: true, bri: +v } }); keep('light', R.light); $('#v-lbri').textContent = v + '%'; $('[data-a=lpow]')?.classList.add('on'); },
   lcct: v => { const f = lfix(); R.light.set({ [f]: { on: true, cct: +v, rgb: null } }); keep('light', R.light); $('#v-lcct').textContent = v + 'K'; },
@@ -583,12 +551,14 @@ const INP = {
 document.addEventListener('input', e => { const i = e.target.dataset?.i; if (i && INP[i]) INP[i](e.target.value); });
 document.addEventListener('change', e => { const i = e.target.dataset?.i; if (i === 'phcct' || i === 'phcur') panelRemote(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal')?.hidden) ACT.mclose(); if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.dcard')) { e.preventDefault(); e.target.click(); } });
-matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { const b = document.querySelector('[data-a=theme]'); if (b && !THEME) b.innerHTML = icon(isDark() ? 'sun' : 'moon'); });
 
 // ---------- start ----------
 (async () => {
   sprite();
-  C = await loadContent();
+  setContent(await loadContent());
+  setPage('home', { render });
   render();
+  // the page is built by script, so go to the section in the address now
+  if (location.hash.length > 1) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
   window.DHWEB = { C, R, S, ACT };
 })();

@@ -2,9 +2,21 @@
 
 The company website of Digital Home, official ORVIBO distributor in Iraq, with a separate admin panel.
 
-**Sections, in order:** about Digital Home → ORVIBO and its advantages, with a comparison table →
-lighting collection → colour quality (ORVIBO Ra 95+ against an ordinary light) → MixPad panels →
-smart lock → curtains → climate & TV → phone control → more products → our work (projects) → contact.
+**Pages.** The **home page** sells: hero and promises → product categories → picks → solutions by kind of place →
+the official agency → live scenes to try (lighting, colour quality, MixPad, lock, curtains, climate, phone) → ORVIBO and
+the comparison → how we work → projects → about → warranty → questions → contact. The **products page** (`/products`)
+is the whole catalogue: search in Arabic or English (also by model number and everyday words such as «سويج»),
+nine categories, colours, details, and a link for every category (`?c=`), search (`?q=`) and product (`?p=`).
+
+**Requests.** There are no prices. Visitors add products to a list and send it with their name and phone number, ask for
+a free consultation or a showroom visit, or have a serial number checked. Requests are stored on the server and
+appear in the admin panel under **Customer requests**, where they can be answered by phone or WhatsApp, marked as
+answered, downloaded as a table or deleted. They are deleted automatically after a year. WhatsApp buttons appear
+across the site as soon as a WhatsApp number is entered in **Contact & branches**.
+
+**Sharing and search engines.** The Worker writes the title, description, preview picture and structured data
+(branches, questions, products) of each address into the page, and serves `/sitemap.xml` and `/robots.txt`.
+Preview pictures for the built-in products are in `public/img/og/`.
 
 Every product section is a **real photo of a real room, relit live** as the visitor uses the controls:
 lamps and LED lines fade and change colour, night falls, curtains slide across the window, the TV
@@ -40,6 +52,9 @@ Arabic and English, light and dark mode, phones to desktops.
 
 Sign in with a username and password, then edit:
 
+- **customer requests** (see above)
+- **marketing sections**: promises, category names and photos, solutions and their products, the agency and its
+  certificate photo, the steps, and the questions and answers
 - brand, colours and the hero text
 - About us, the ORVIBO text, advantages and the comparison table
 - the colour-quality comparison (Ra values, labels, points)
@@ -49,9 +64,9 @@ Sign in with a username and password, then edit:
   door, the lock and wall screens; drag the markers to adjust them, and drag the four corners of a
   window, TV or AC to match the angle of the wall
 - products: add, edit, hide, delete or reorder; name, description and specifications in both
-  languages, a photo, and where the product appears in the live scenes
+  languages, photos, colours, category, the “new” mark, the home-page picks, and where it appears in the live scenes
 - our work: projects with location, type, year, description, devices used and photos
-- contact details
+- branches (phones, WhatsApp, map link) and contact details
 - the admin username and password
 - backup (download / restore the content) and reset to defaults
 
@@ -61,7 +76,8 @@ Press **Save** to publish the changes.
 
 Company profile, branches, projects, warranty, product specifications and the pictures added in December
 2026 come from the unified ORVIBO 2026 catalogue. [catalogue/orvibo-2026.md](catalogue/orvibo-2026.md) lists
-all of it in one place. Everything can be edited in the admin panel, including the branches, the warranty
+all of it in one place, and [catalogue/digital-home-page.md](catalogue/digital-home-page.md) lists what was added from
+Digital Home's own product page. Everything can be edited in the admin panel, including the branches, the warranty
 periods, the ORVIBO figures and the reference projects.
 
 ## Deploy on Cloudflare Workers
