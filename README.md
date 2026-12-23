@@ -31,6 +31,13 @@ The `web/` folder holds the Digital Home company website with live product scene
 colour-quality comparison, projects, and a separate admin panel with sign-in. It deploys as its own
 Cloudflare Worker — see [web/README.md](web/README.md).
 
+The two sites are published separately and never replace each other:
+
+| Site | Cloudflare Worker | Branch and folder | Address |
+| --- | --- | --- | --- |
+| 3D simulator | `orvibo-smart-home` | `main`, root folder | https://orvibo-smart-home.comandonmmjm.workers.dev |
+| Company website (photo version) | `digital-home-photo` | `photo-scenes`, `web/` | https://digital-home-photo.comandonmmjm.workers.dev |
+
 ## Publish on Cloudflare Workers
 
 The repository includes `wrangler.jsonc`, so it deploys as a static-assets Worker with no changes.
