@@ -74,24 +74,33 @@ const head = b => `<div class="shead"><h2>${esc(tx(b.title))}</h2>${tx(b.sub) ? 
 const prods = cat => C.products.filter(p => p.cat === cat && p.on !== false);
 const shape = "this.classList.add(this.naturalWidth/this.naturalHeight>1.7?'wide':this.naturalWidth/this.naturalHeight<.7?'tall':'std')";
 const thumb = (p, ic) => safeUrl(p.img) ? `<img class="pimg ${p.fit === 'cover' ? 'cover' : ''}" src="${esc(safeUrl(p.img))}" alt="${esc(tx(p.name))}" loading="lazy" onload="${shape}">` : artKey(p) ? deviceArt(artKey(p)) : icon(ic || p.icon || 'bulb');
-const pcard = (p, act, sel, ic) => `<button class="pc ${sel ? 'on' : ''}" data-a="${act}" data-v="${esc(p.id)}"><span class="thumb">${thumb(p, ic)}</span><b>${esc(tx(p.name))}</b><small>${esc(tx(p.desc))}</small></button>`;
-const pview = p => `<div class="pview">${thumb(p)}</div><h3>${esc(tx(p.name))}</h3><p class="desc">${esc(tx(p.desc))}</p>${specs(p)}`;
-const specs = p => lines(tx(p.specs)).length ? `<ul class="specs">${lines(tx(p.specs)).map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '';
+const pcard = (p, act, sel, ic) => `<button class="pc ${sel ? 'on' : ''}" data-a="${act}" data-v="${esc(p.id)}"><span class="thumb">${thumb(p, ic)}</span><b>${rich(tx(p.name))}</b><small>${rich(tx(p.desc))}</small></button>`;
+const pview = p => `<div class="pview">${thumb(p)}</div><h3>${rich(tx(p.name))}</h3><p class="desc">${rich(tx(p.desc))}</p>${specs(p)}`;
+const specs = p => lines(tx(p.specs)).length ? `<ul class="specs">${lines(tx(p.specs)).map(s => `<li><span>${rich(s)}</span></li>`).join('')}</ul>` : '';
 const sw = (on, a, v = '', lbl = '') => `<button class="sw ${on ? 'on' : ''}" data-a="${a}" data-v="${v}" aria-pressed="${!!on}" aria-label="${esc(lbl || L('تشغيل أو إيقاف', 'On or off'))}"></button>`;
 const chips = (items, cur, a) => `<div class="chips">${items.map(([v, l]) => `<button class="chip ${String(v) === String(cur) ? 'on' : ''}" data-a="${a}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
 const COLORS = ['#ff3b3b', '#ff9a3a', '#ffd84a', '#3ddc6a', '#33d6ff', '#3a5cff', '#a04aff', '#ff3bb0'];
 const demo = (id, key, alt) => `<section class="section ${alt ? 'alt' : ''}" id="${id}"><div class="wrap">${head(C.blocks[id])}<div class="demo"><div class="stage" id="st-${key}"></div><div class="side"><div class="dock" id="dk-${key}"></div><div class="panel" id="pn-${key}"></div></div></div></div></section>`;
 
+// model numbers, sizes such as 86×86×38 and names like Wi-Fi 2.4 GHz keep their left-to-right order inside Arabic text
+const rich = s => { let out = '', last = 0; s = String(s ?? '').replace(/Wi-Fi/g, 'Wi\u2011Fi'); for (const m of s.matchAll(/[−+]?[A-Za-z0-9][A-Za-z0-9.,×/+°%–\u2011-]*(?:\s(?:[≥≤/+]\s)?[A-Za-z0-9][A-Za-z0-9.×/+°–\u2011-]*)*/g)) { const r = m[0].replace(/[.,]+$/, ''); out += esc(s.slice(last, m.index)) + (/[A-Za-z×]|^[−+]/.test(r) ? `<bdi dir="ltr">${esc(r)}</bdi>` : esc(r)); last = m.index + r.length; } return out + esc(s.slice(last)); };
+const stats = list => list && list.length ? `<div class="stats">${list.map(s => `<div><b class="num" dir="ltr">${esc(s.n)}</b><span>${esc(tx(s.label))}</span></div>`).join('')}</div>` : '';
+const tagRow = (title, text) => lines(text).length ? `<div class="tagrow"><h3>${esc(tx(title))}</h3><div class="tags">${lines(text).map(x => `<span dir="ltr">${esc(x)}</span>`).join('')}</div></div>` : '';
+// 0774 758 8588 → +964 774 758 8588, so the call link also works from abroad
+const telHref = n => { const d = String(n).replace(/[^\d+]/g, ''); return 'tel:' + (d.startsWith('+') ? d : d.startsWith('00') ? '+' + d.slice(2) : d.startsWith('0') ? '+964' + d.slice(1) : d); };
+
 const SECTIONS = {
   about: () => `<section class="section" id="about"><div class="wrap">${head({ title: C.about.title })}<div class="about"><p class="body">${esc(tx(C.about.body))}</p>
     <div class="cards">${C.about.points.map(p => `<div class="card">${icon(p.icon)}<h3>${esc(tx(p.title))}</h3><p>${esc(tx(p.text))}</p></div>`).join('')}</div></div>
-    ${C.about.stats && C.about.stats.length ? `<div class="stats">${C.about.stats.map(s => `<div><b class="num">${esc(s.n)}</b><span>${esc(tx(s.label))}</span></div>`).join('')}</div>` : ''}</div></section>`,
+    ${stats(C.about.stats)}</div></section>`,
   orvibo: () => { const o = C.orvibo; return `<section class="section alt" id="orvibo"><div class="wrap">${head({ title: o.title, sub: o.body })}
     <div class="cards three">${o.advantages.map(a => `<div class="card">${icon(a.icon)}<h3>${esc(tx(a.title))}</h3><p>${esc(tx(a.text))}</p></div>`).join('')}</div>
+    ${stats(o.stats)}${tagRow(o.platformsTitle, o.platforms)}${tagRow(o.awardsTitle, o.awards)}
     <h3 style="margin-top:34px;font-size:22px">${esc(tx(o.compareTitle))}</h3>
     <div class="cmpwrap"><table class="cmp"><thead><tr><th></th>${o.columns.map(c => `<th>${esc(tx(c))}</th>`).join('')}</tr></thead><tbody>
     ${o.rows.map(r => `<tr><th>${esc(tx(r.label))}</th>${r.cells.map(([n, t]) => `<td><span class="dots" aria-label="${n}/3">${[1, 2, 3].map(i => `<i class="${i <= n ? 'f' : ''}"></i>`).join('')}</span>${esc(tx(t))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <p class="note">${esc(tx(o.compareNote))}</p></div></section>`; },
+    <p class="note">${esc(tx(o.compareNote))}</p>
+    ${o.refs && o.refs.length ? `<h3 style="margin-top:34px;font-size:22px">${esc(tx(o.refsTitle))}</h3><div class="refs">${o.refs.map(r => `<figure>${safeUrl(r.img) ? `<img src="${esc(safeUrl(r.img))}" alt="" loading="lazy">` : ''}<figcaption><b>${esc(tx(r.place))}</b><span>${esc(tx(r.text))}</span></figcaption></figure>`).join('')}</div>${tx(o.refsNote) ? `<p class="note">${esc(tx(o.refsNote))}</p>` : ''}` : ''}</div></section>`; },
   lighting: () => demo('lighting', 'light'),
   cri: () => { const c = C.cri, bar = (v, lbl, cls) => `<div class="crib ${cls}"><div class="row" style="justify-content:space-between"><b>${esc(lbl)}</b><span class="num">Ra ${esc(v)}${cls === 'ours' ? '+' : ''}</span></div><div class="track"><i style="width:${clamp(+v || 0, 0, 100)}%"></i></div></div>`;
     return `<section class="section" id="cri"><div class="wrap">${head(C.blocks.cri)}<div class="demo"><div class="stage" id="st-cri"></div><div class="side">
@@ -106,14 +115,20 @@ const SECTIONS = {
   climate: () => demo('climate', 'climate'),
   remote: () => `<section class="section alt" id="remote"><div class="wrap">${head(C.blocks.remote)}<div class="phoneblk"><div class="phone"><div class="scr app" id="pn-remote"></div></div><div class="stage" id="st-remote"></div></div><div class="plist" style="margin-top:18px">${prods('remote').map(p => `<div class="card prow"><span class="thumb">${thumb(p, 'phone')}</span><div><h3>${esc(tx(p.name))}</h3><p>${esc(tx(p.desc))}</p>${specs(p)}</div></div>`).join('')}</div></div></section>`,
   catalog: () => { const ps = prods('other'); if (!ps.length) return ''; const G = C.groups || {};
-    const card = p => `<article class="prod pcard"><div class="ph">${thumb(p, 'box')}</div><div class="in">${G[p.group] ? `<span class="kind">${esc(tx(G[p.group]))}</span>` : ''}<h3>${esc(tx(p.name))}</h3><p class="desc">${esc(tx(p.desc))}</p>${specs(p)}</div></article>`;
+    const card = p => `<article class="prod pcard"><div class="ph">${thumb(p, p.icon || 'box')}</div><div class="in">${G[p.group] ? `<span class="kind">${esc(tx(G[p.group]))}</span>` : ''}<h3>${rich(tx(p.name))}</h3><p class="desc">${rich(tx(p.desc))}</p>${specs(p)}</div></article>`;
     const keys = [...Object.keys(G).filter(g => ps.some(p => p.group === g)), ...(ps.some(p => !G[p.group]) ? ['_'] : [])];
+    const cur = S.cat === '*' || keys.includes(S.cat) ? S.cat : keys[0];
     return `<section class="section" id="catalog"><div class="wrap">${head(C.blocks.catalog)}
-      ${keys.length > 1 ? `<div class="chips catchips">${keys.map(g => `<a class="chip" href="#cat-${g}">${esc(g === '_' ? L('أخرى', 'Other') : tx(G[g]))} <span class="num">${ps.filter(p => g === '_' ? !G[p.group] : p.group === g).length}</span></a>`).join('')}</div>` : ''}
-      ${keys.map(g => `<div class="catgroup" id="cat-${g}">${keys.length > 1 ? `<h3 class="cath">${esc(g === '_' ? L('أخرى', 'Other') : tx(G[g]))}</h3>` : ''}<div class="grid3">${ps.filter(p => g === '_' ? !G[p.group] : p.group === g).map(card).join('')}</div></div>`).join('')}</div></section>`; },
-  projects: () => { const ps = C.projects.filter(p => p.on !== false); return `<section class="section alt" id="projects"><div class="wrap">${head(C.blocks.projects)}${ps.length ? `<div class="grid3">${ps.map(p => `<button class="prod proj" data-a="proj" data-v="${esc(p.id)}"><div class="ph">${safeUrl(p.images?.[0]) ? `<img src="${esc(safeUrl(p.images[0]))}" alt="" loading="lazy">` : icon('home')}${p.sample ? `<span class="tag">${L('مثال توضيحي', 'Example')}</span>` : ''}</div><div class="in"><h3>${esc(tx(p.title))}</h3><span class="meta">${[tx(p.type), tx(p.place), p.year].filter(Boolean).map(esc).join(' · ')}</span><p class="desc">${esc(tx(p.desc)).slice(0, 150)}${tx(p.desc).length > 150 ? '…' : ''}</p></div></button>`).join('')}</div>` : `<div class="empty">${L('قريباً: صور من المشاريع التي نفّذناها.', 'Coming soon: photos from the projects we have delivered.')}</div>`}</div></section>`; },
-  contact: () => { const b = C.brand, items = [['phone', L('الهاتف', 'Phone'), b.phone], ['chat', 'WhatsApp', b.whatsapp], ['mail', L('البريد', 'Email'), b.email], ['pin', L('العنوان', 'Address'), tx(b.address)], ['clock', L('ساعات العمل', 'Opening hours'), tx(b.hours)], ['globe', 'Instagram', b.instagram], ['globe', 'Facebook', b.facebook]].filter(i => i[2]);
-    return `<section class="section" id="contact"><div class="wrap">${head(C.blocks.contact)}${items.length ? `<div class="contact">${items.map(([ic, l, v]) => `<div class="card">${icon(ic)}<small>${esc(l)}</small><b>${esc(v)}</b></div>`).join('')}</div>` : `<div class="empty">${esc(C.brand.name)} — ${esc(tx(C.brand.tagline))}</div>`}</div></section>`; },
+      ${keys.length > 1 ? `<div class="chips catchips">${[...keys, '*'].map(g => `<button class="chip ${g === cur ? 'on' : ''}" data-a="catg" data-v="${esc(g)}" aria-pressed="${g === cur}">${esc(g === '*' ? L('الكل', 'All') : g === '_' ? L('أخرى', 'Other') : tx(G[g]))} <span class="num">${g === '*' ? ps.length : ps.filter(p => g === '_' ? !G[p.group] : p.group === g).length}</span></button>`).join('')}</div>` : ''}
+      ${keys.filter(g => cur === '*' || g === cur).map(g => `<div class="catgroup" id="cat-${g}">${keys.length > 1 ? `<h3 class="cath">${esc(g === '_' ? L('أخرى', 'Other') : tx(G[g]))}</h3>` : ''}<div class="grid3">${ps.filter(p => g === '_' ? !G[p.group] : p.group === g).map(card).join('')}</div></div>`).join('')}${tx(C.catalogNote) ? `<p class="note">${esc(tx(C.catalogNote))}</p>` : ''}</div></section>`; },
+  projects: () => { const ps = C.projects.filter(p => p.on !== false); return `<section class="section alt" id="projects"><div class="wrap">${head(C.blocks.projects)}${ps.length ? `<div class="grid3">${ps.map(p => { const more = safeUrl(p.images?.[0]) || tx(p.desc), tag = more ? 'button' : 'div'; return `<${tag} class="prod proj ${safeUrl(p.images?.[0]) ? '' : 'nophoto'}" ${more ? `data-a="proj" data-v="${esc(p.id)}"` : ''}><div class="ph">${safeUrl(p.images?.[0]) ? `<img src="${esc(safeUrl(p.images[0]))}" alt="" loading="lazy">` : icon('home')}${p.sample ? `<span class="tag">${L('مثال توضيحي', 'Example')}</span>` : ''}</div><div class="in"><h3>${esc(tx(p.title))}</h3><span class="meta">${[tx(p.type), tx(p.place), p.year].filter(Boolean).map(esc).join(' · ')}</span>${tx(p.desc) ? `<p class="desc">${esc(tx(p.desc).slice(0, 150))}${tx(p.desc).length > 150 ? '…' : ''}</p>` : ''}</div></${tag}>`; }).join('')}</div>` : `<div class="empty">${L('قريباً: صور من المشاريع التي نفّذناها.', 'Coming soon: photos from the projects we have delivered.')}</div>`}</div></section>`; },
+  support: () => { const s = C.support; if (!s) return ''; return `<section class="section" id="support"><div class="wrap">${head(C.blocks.support)}
+    <div class="cards three warranty">${s.cards.map(c => `<div class="card"><b class="big">${esc(tx(c.title))}</b><p>${esc(tx(c.text))}</p></div>`).join('')}</div>${tx(s.note) ? `<p class="note">${esc(tx(s.note))}</p>` : ''}
+    <div class="cards" style="margin-top:18px">${s.points.map(p => `<div class="card">${icon(p.icon)}<h3>${esc(tx(p.title))}</h3><p>${esc(tx(p.text))}</p></div>`).join('')}</div></div></section>`; },
+  contact: () => { const b = C.brand, br = (C.branches || []).filter(x => x.on !== false && (tx(x.address) || lines(x.phones).length)), items = [['phone', L('الهاتف', 'Phone'), b.phone], ['chat', 'WhatsApp', b.whatsapp], ['mail', L('البريد', 'Email'), b.email], ['pin', L('العنوان', 'Address'), tx(b.address)], ['clock', L('ساعات العمل', 'Opening hours'), tx(b.hours)], ['globe', 'Instagram', b.instagram], ['globe', 'Facebook', b.facebook]].filter(i => i[2]);
+    const val = (ic, v) => ic === 'mail' ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : ic === 'phone' ? `<a href="${esc(telHref(v))}" dir="ltr">${esc(v)}</a>` : esc(v);
+    return `<section class="section alt" id="contact"><div class="wrap">${head(C.blocks.contact)}
+      ${br.length ? `<div class="contact branches">${br.map(x => `<div class="card">${icon('pin')}<h3>${esc(tx(x.city))}</h3><p>${esc(tx(x.address))}</p><div class="tels">${lines(x.phones).map(n => `<a href="${esc(telHref(n))}" dir="ltr">${icon('phone')}<span class="num">${esc(n)}</span></a>`).join('')}</div></div>`).join('')}</div>` : ''}${items.length ? `<div class="contact">${items.map(([ic, l, v]) => `<div class="card">${icon(ic)}<small>${esc(l)}</small><b>${val(ic, v)}</b></div>`).join('')}</div>` : br.length ? '' : `<div class="empty">${esc(C.brand.name)} — ${esc(tx(C.brand.tagline))}</div>`}</div></section>`; },
 };
 
 function render() {
@@ -170,7 +185,7 @@ function lightProd() { const ps = prods('lighting'); return ps.find(p => p.id ==
 function mountLight() {
   const p = lightProd(); if (p) S.light.sel = p.id;
   R.light = makePhoto($('#st-light'), { scene: sceneOf('lighting'), label: L('مشهد الإضاءة', 'Lighting scene'), state: { ...S.light.room, solo: S.light.solo ? p?.fixture : null },
-    onHot: f => { const q = prods('lighting').find(x => x.fixture === f); if (q) selLight(q.id); } });
+    onHot: f => { const q = prods('lighting').find(x => x.fixture === f); if (q) selLight(q.id); else if (R.light.st[f]) { R.light.set({ [f]: { on: !R.light.st[f].on } }); keep('light', R.light); } } });
   cap($('#st-light'), L('اضغط على أي مصباح في الصورة', 'Tap any light in the photo'));
   dockLight(); panelLight();
 }
@@ -547,7 +562,7 @@ const ACT = {
   clights: () => { const r = R.curtain, on = !r.fixtures().some(f => r.st[f].on); r.fixtures().forEach(f => r.set({ [f]: { on } })); keep('curtain', r); dockCurtain(); },
   acpow: () => clAct('acpow'), acset: v => clAct('acset', v), acmode: v => clAct('acmode', v), acfan: v => clAct('acfan', v), acswing: () => clAct('acswing'),
   ph: v => phAct(v),
-  proj: v => openProject(v), gal: v => { gal.i += +v + 100; drawModal(); }, mclose: () => { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; },
+  catg: v => { S.cat = v; const el = $('#catalog'); if (el) { el.outerHTML = SECTIONS.catalog(); $(`#catalog [data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true }); } }, proj: v => openProject(v), gal: v => { gal.i += +v + 100; drawModal(); }, mclose: () => { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; },
   criflick: () => { S.cri.flicker = !S.cri.flicker; R.cri.flicker(S.cri.flicker); const b = document.querySelector('[data-a=criflick]'); if (b) { b.classList.toggle('on', S.cri.flicker); b.setAttribute('aria-pressed', S.cri.flicker); } },
   crijump: v => { const from = S.cri.x, to = +v, t0 = performance.now(); const step = n => { const k = Math.min(1, (n - t0) / 600), e = 1 - Math.pow(1 - k, 3); R.cri.split(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); },
   noop: () => { },

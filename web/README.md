@@ -1,6 +1,6 @@
 # Digital Home website (ORVIBO)
 
-The company website of Digital Home, exclusive ORVIBO distributor, with a separate admin panel.
+The company website of Digital Home, official ORVIBO distributor in Iraq, with a separate admin panel.
 
 **Sections, in order:** about Digital Home → ORVIBO and its advantages, with a comparison table →
 lighting collection → colour quality (ORVIBO Ra 95+ against an ordinary light) → MixPad panels →
@@ -56,6 +56,13 @@ Sign in with a username and password, then edit:
 - backup (download / restore the content) and reset to defaults
 
 Press **Save** to publish the changes.
+
+## Content from the ORVIBO 2026 catalogue
+
+Company profile, branches, projects, warranty, product specifications and the pictures added in December
+2026 come from the unified ORVIBO 2026 catalogue. [catalogue/orvibo-2026.md](catalogue/orvibo-2026.md) lists
+all of it in one place. Everything can be edited in the admin panel, including the branches, the warranty
+periods, the ORVIBO figures and the reference projects.
 
 ## Deploy on Cloudflare Workers
 

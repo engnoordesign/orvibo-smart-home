@@ -515,3 +515,30 @@ img.pimg.cover, .prod:not(.proj) .ph img.pimg.cover, .pview img.pimg.cover, .thu
 .dkp .thumb, .pc .thumb, .prow .thumb { box-shadow: inset 0 0 0 1px var(--line); }
 .prod:not(.proj) .ph img.pimg, .pview img.pimg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .catgroup .pcard .kind { display: none; }
+
+/* ---------- figures, platforms, reference projects, warranty and branches ---------- */
+.tagrow { margin-top: 26px; }
+.tagrow h3 { font-size: 17px; margin-bottom: 10px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.tags span { border: 1px solid var(--line); background: var(--surface); border-radius: 20px; padding: 6px 14px; font-size: 14px; }
+.refs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.refs figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.refs img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.refs figcaption { padding: 12px 14px; display: grid; gap: 4px; }
+.refs figcaption b { font-size: 15px; }
+.refs figcaption span { color: var(--muted); font-size: 14px; }
+@media (max-width: 1000px) { .refs { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); } }
+@media (max-width: 520px) { .refs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.warranty .big { display: block; font: 400 28px var(--display); color: var(--accent); margin-bottom: 6px; }
+.branches { grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); margin-bottom: 12px; }
+.branches h3 { margin: 8px 0 4px; }
+.branches .tels { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.branches .tels a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid var(--line); background: var(--bg-2); color: var(--ink); text-decoration: none; font-weight: 600; }
+.branches .tels a:hover, .branches .tels a:focus-visible { border-color: var(--accent); }
+.branches .tels .ic { width: 18px; height: 18px; color: var(--accent); }
+.contact .card b a { color: inherit; }
+.proj.nophoto .ph { aspect-ratio: auto; height: 92px; }
+.contact:not(.branches) { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
+.contact:not(.branches) .card small { display: block; }
+div.proj { cursor: default; }
+@media (min-width: 641px) and (max-width: 1500px) { .top nav a { padding: 6px 8px; font-size: 13.5px; } }
