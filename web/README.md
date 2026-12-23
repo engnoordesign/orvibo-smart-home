@@ -60,8 +60,9 @@ Press **Save** to publish the changes.
 ## Deploy on Cloudflare Workers
 
 1. Cloudflare dashboard → **Workers & Pages → Create → Import a repository** → choose this
-   repository. In the build settings set **Root directory** to `web` and keep the deploy command
-   `npx wrangler deploy`. Deploy.
+   repository. Name the Worker `digital-home-photo`, set the **production branch** to `photo-scenes` and the
+   **Root directory** to `web`, and keep the deploy command `npx wrangler deploy`. Deploy.
+   This version is a website of its own: it does not replace the simulator site (`orvibo-smart-home`).
 2. The content storage (a KV namespace bound as `CONTENT`) is created automatically on the first
    deploy.
 3. Open the Worker → **Settings → Variables and Secrets** and add two **secrets**:

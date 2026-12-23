@@ -1,10 +1,13 @@
 // Digital Home website on Cloudflare Workers.
+// This is the photo version. It has its own Worker name, so it is published as a separate website with its
+// own address, content and admin account, and never replaces the simulator site (orvibo-smart-home) or the
+// earlier website on the main branch (digital-home-site).
 // The site in public/ is served as static files; src/worker.js answers /api/* (content, photos, admin sign-in).
 // The KV namespace CONTENT is created automatically on the first deploy.
 // Set two secrets once, in the dashboard (Worker → Settings → Variables and Secrets) or with
 //   npx wrangler secret put ADMIN_USER   and   npx wrangler secret put ADMIN_PASSWORD
 {
-  "name": "digital-home-site",
+  "name": "digital-home-photo",
   "main": "src/worker.js",
   "compatibility_date": "2026-01-01",
   "assets": { "directory": "./public", "binding": "ASSETS" },
