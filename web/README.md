@@ -25,8 +25,13 @@ screens and the AC follow the angle of the wall in the photo and pass behind the
 them; lights fade, the motor speeds up and slows down, and dusk falls gradually. The controls sit
 beside the photo (just below it on phones), so the picture and its controls move together and every
 change is seen as it happens. Tapping a lamp, the AC, the TV or the curtain in
-the photo works too. The phone section is an app in the style of ORVIBO Home: rooms, scenes and
-device cards; tapping any device opens its control screen at once (a brightness bar and white tone for
+the photo works too. The phone section is an app in the style of ORVIBO Home (`js/app.js`) with four
+working tabs. **Home** has the whole-home summary, favourite scenes, groups, rooms and devices. **Scenes** has ready
+scenes (some for the whole home, some for the room shown), automations that can be switched on and tried, and groups
+of devices that move together; visitors can save scenes and groups of their own, kept in their browser. **Security**
+has arming modes with a countdown, sensors to try, an alarm and a log, linked to the smart lock demo. **Me** has the
+family, rooms and devices, messages, voice assistants and settings. It is a simulation and says so. On the home tab,
+tapping any device opens its control screen at once (a brightness bar and white tone for
 lights, the opening of curtains, a temperature dial with mode and fan for the AC, a remote for the TV,
 and unlock, one-time code, doorbell camera and history for the lock), while the round button on a card
 switches it on or off. The photo beside the phone shows the room chosen in the app, and every change

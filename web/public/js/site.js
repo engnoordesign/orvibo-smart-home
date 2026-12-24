@@ -6,6 +6,7 @@ import { loadContent } from './store.js';
 import { UI, DEFAULT_CONTENT } from './content.js';
 import { C, LANG, setContent, tx, L, esc, clamp, $, safeUrl, lines, head, prods, thumb, specs, sw, chips, rich, stats, tagRow, telHref } from './base.js';
 import { ACT, setPage, header, footer, bar, band, chrome, card, catKeys, catName, byCat, allProducts, findProduct, shopUrl, homeUrl, sectionOn, branches, branchCards, openProduct } from './shop.js';
+import { makeApp } from './app.js';
 import { makePhoto, makeCRIPhoto, fixtureHasColour, TV_CHANNELS } from './photo.js';
 
 // the official ORVIBO product photos used as live devices: where the screen and the keys are on each photo (in %)
@@ -240,7 +241,7 @@ function intercom() {
 }
 const lockFx = (cls, ms = 1200) => { for (const el of [R.lock?.lock(), phRoom().key === 'lock' ? R.remote?.lock() : null]) { if (!el) continue; el.classList.add(cls); clearTimeout(el['t' + cls]); el['t' + cls] = setTimeout(() => el.classList.remove(cls), ms); } };
 const now = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-function lockLog(ar, en) { S.lock.log.unshift({ t: now(), ar, en }); S.lock.log = S.lock.log.slice(0, 12); }
+function lockLog(ar, en) { S.lock.log.unshift({ t: now(), ar, en }); S.lock.log = S.lock.log.slice(0, 12); APP.note('lock', { ar, en }, /إنذار/.test(ar)); }
 function dockLock() {
   const s = S.lock, host = $('#dk-lock'); if (!host) return; const m = lockModel(), face = m === 'face', P = REAL.pad[m];
   const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'], LBL = { del: '⌫', ok: '✓' };
@@ -262,12 +263,12 @@ function panelLock() {
 }
 let doorTimer = 0;
 function unlock(ar, en) {
-  const s = S.lock, d = R.lock; s.locked = false; s.fails = 0; d.el.classList.remove('alarm'); lockFx('ok', 2400); lockFx('awake', 2400); d.door(true); lockLog(`فُتح الباب: ${ar}`, `Door opened: ${en}`); intercom();
+  const s = S.lock, d = R.lock; s.locked = false; s.fails = 0; d.el.classList.remove('alarm'); lockFx('ok', 2400); lockFx('awake', 2400); d.door(true); lockLog(`فُتح الباب: ${ar}`, `Door opened: ${en}`); APP.event('unlock'); intercom();
   clearTimeout(doorTimer); doorTimer = setTimeout(() => { d.door(false); setTimeout(() => { s.locked = true; lockLog('أُقفل الباب تلقائياً', 'Door locked automatically'); if (s.guest) { s.guest = false; d.guest(false); } intercom(); panelLock(); panelRemote(); }, 1300); }, 4600);
 }
 function fail(ar, en) {
   const s = S.lock, d = R.lock; s.fails++; lockFx('bad', 1400); d.flash('#ff3b3b', 0.8); lockLog(`محاولة خاطئة (${ar}) ${s.fails}/5`, `Wrong attempt (${en}) ${s.fails}/5`);
-  if (s.fails >= 5) { s.fails = 0; s.frozen = Date.now() + 15000; d.el.classList.add('alarm'); lockLog('إنذار عبث! أُرسل تنبيه للهاتف', 'Tamper alarm! Phone alerted'); setTimeout(() => { d.el.classList.remove('alarm'); panelLock(); }, 15000); }
+  if (s.fails >= 5) { s.fails = 0; s.frozen = Date.now() + 15000; d.el.classList.add('alarm'); lockLog('إنذار عبث! أُرسل تنبيه للهاتف', 'Tamper alarm! Phone alerted'); APP.event('tamper'); setTimeout(() => { d.el.classList.remove('alarm'); panelLock(); }, 15000); }
 }
 function lockAct(v) {
   const s = S.lock, d = R.lock; if (!d) return;
@@ -278,8 +279,8 @@ function lockAct(v) {
   if (v === 'fp') { lockFx('scan', 800); setTimeout(() => { unlock('البصمة', 'fingerprint'); dockLock(); panelLock(); panelRemote(); }, 800); }
   if (v === 'face') { lockFx('face', 1300); lockFx('awake', 1300); setTimeout(() => { unlock('الوجه', 'face'); dockLock(); panelLock(); panelRemote(); }, 1200); }
   if (v === 'card') unlock('البطاقة', 'card');
-  if (v === 'bad') { lockFx('scan', 650); setTimeout(() => { fail('بصمة', 'finger'); panelLock(); }, 650); }
-  if (v === 'bell') { s.guest = true; d.guest(true); intercom(); lockLog('زائر عند الباب — ظهرت صورته على الشاشة والهاتف', 'Visitor at the door — shown on the screen and the phone'); R.mixpad?.refresh(); }
+  if (v === 'bad') { lockFx('scan', 650); setTimeout(() => { fail('بصمة', 'finger'); panelLock(); panelRemote(); }, 650); }
+  if (v === 'bell') { s.guest = true; d.guest(true); APP.event('bell'); intercom(); lockLog('زائر عند الباب — ظهرت صورته على الشاشة والهاتف', 'Visitor at the door — shown on the screen and the phone'); R.mixpad?.refresh(); }
   if (v === 'remote') unlock('من الهاتف', 'from the phone');
   if (v === 'otp') { s.otp = String(100000 + Math.floor(Math.random() * 900000)); lockLog('أُنشئ رمز زائر لمرة واحدة', 'One-time visitor code created'); }
   if (v === 'lock') { clearTimeout(doorTimer); d.door(false); s.locked = true; lockLog('أُقفل من الهاتف', 'Locked from the phone'); intercom(); }
@@ -350,9 +351,9 @@ function clAct(a, v) {
 }
 
 // ---------- the phone: an app in the style of ORVIBO Home ----------
-// Home screen: rooms, scenes and device cards. Tapping a card opens that device's control screen at once;
-// the round button on a card switches it on or off without opening it. The photo beside the phone shows the
-// room chosen in the app, and every change also reaches that room's own section on the page.
+// The screens (home, scenes, automations, groups, security, account) live in app.js; a device's own control screen
+// is here. The photo beside the phone shows the room chosen in the app, and every change also reaches that room's
+// own section on the page.
 const ROOMS = [
   { id: 'living', key: 'remote', n: ['الصالة', 'Living room'] },
   { id: 'master', key: 'mixpad', n: ['غرفة النوم', 'Bedroom'] },
@@ -373,6 +374,7 @@ function mountRemote() {
     R.remote = makePhoto(host, { scene: sceneOf(SCN_OF[rm.key]), label: L(...rm.n), state: roomState(rm.key),
       onHot: h => phOpen(h === 'curtain' ? 'cur' : h === 'ac' ? 'ac' : h === 'tv' ? 'tv' : h === 'panel' ? null : 'l:' + h) });
   }
+  if (rm.key === 'remote') keep('remote', R.remote);
   cap(host, L(...rm.n));
   panelRemote();
 }
@@ -381,8 +383,11 @@ function phApply(patch) {
   const rm = phRoom(); R.remote.set(patch);
   if (rm.key === 'remote') { keep('remote', R.remote); return; }
   const main = R[rm.key]; if (main) { main.set(patch); keep(rm.key, main); } else S[rm.key].room = JSON.parse(JSON.stringify(R.remote.st));
-  if (rm.key === 'mixpad') { const d = $('#mpdev'); if (d) d.innerHTML = mpScreen(); wallPanel(); }
-  if (rm.key === 'climate') dockClimate(); if (rm.key === 'curtain') dockCurtain();
+  refreshRoom(rm.key);
+}
+function refreshRoom(key) {
+  if (key === 'mixpad') { const d = $('#mpdev'); if (d) d.innerHTML = mpScreen(); wallPanel(); }
+  if (key === 'climate' && R.climate) dockClimate(); if (key === 'curtain' && R.curtain) dockCurtain();
 }
 function phDevices() {
   const rm = phRoom(), r = R.remote; if (!r) return [];
@@ -398,28 +403,28 @@ function phDevices() {
 const modeName = m => ({ cool: L('تبريد', 'Cool'), heat: L('تدفئة', 'Heat'), dry: L('تجفيف', 'Dry'), fan: L('مروحة', 'Fan') }[m] || m);
 const clock = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 function panelRemote() {
+  if (phHold) { phLate = true; return; }
   const host = $('#pn-remote'); if (!host || !R.remote) return; const rm = phRoom();
   if (rm.key === 'lock') { R.remote.door(!S.lock.locked); R.remote.guest(S.lock.guest); }
   else if (rm.key !== 'remote' && R[rm.key]) { const m = R[rm.key].st; R.remote.set({ ...['down', 'spot', 'strip', 'track', 'pendant', 'washer'].reduce((o, f) => (o[f] = { ...m[f] }, o), {}), curtain: m.curtain, sheer: m.sheer, tv: { ...m.tv }, ac: { ...m.ac }, time: m.time }); }
   if (rm.key === 'mixpad') wallPanel();
   const bar = `<div class="sbar"><b class="num">${clock()}</b><span>●●● ᯤ ▮</span></div>`;
-  host.innerHTML = bar + (PH.dev ? phDevice() : phHome());
-  const pg = host.querySelector('.pg'); if (pg && PH.enter) { pg.classList.add('enter'); PH.enter = false; }
+  // the screen is redrawn after every tap: keep its scroll position and the focused button
+  const key = [PH.tab, PH.sub.join('/'), PH.smart, PH.at, PH.dev].join('|'), pos = host._key === key ? [...host.querySelectorAll('.pg, .rooms')].map(e => [e.scrollTop, e.scrollLeft]) : [], f = host.contains(document.activeElement) ? document.activeElement.dataset : null;
+  const again = f && (f.i ? `[data-i="${f.i}"]` : f.a && f.v !== undefined ? `[data-a="${f.a}"][data-v="${CSS.escape(f.v)}"]` : '');
+  const html = bar + (PH.dev ? phDevice() : APP.view()) + APP.overlay();
+  $('#st-remote')?.classList.toggle('alarm', APP.alarmed());
+  if (html === host._html && !PH.enter && !PH.top) return;
+  host.innerHTML = html; host._html = html; host._key = key;
+  [...host.querySelectorAll('.pg, .rooms')].forEach((e, i) => { if (pos[i]) [e.scrollTop, e.scrollLeft] = pos[i]; });
+  if (again) { const e = host.querySelector(again); if (e) { e.focus({ preventScroll: true }); if (e.dataset.i === 'apname') e.setSelectionRange(e.value.length, e.value.length); } }
+  const pg = host.querySelector('.pg'); if (pg && PH.top) { pg.scrollTop = 0; PH.top = false; } if (pg && PH.enter) { pg.classList.add('enter'); PH.enter = false; }
 }
-function phHome() {
-  const rm = phRoom(), devs = phDevices(), lightsOn = ROOMS.filter(x => x.key !== 'lock').reduce((n, x) => { const st = x.key === 'remote' ? S.remote.room : (R[x.key]?.st || S[x.key]?.room); return n + ['down', 'spot', 'strip', 'track', 'pendant', 'washer'].filter(f => st?.[f]?.on).length; }, 0);
-  return `<div class="pg home">
-    <div class="ahead"><h4>${L('منزلي', 'My Home')} <small>▾</small></h4><span class="aplus">＋</span></div>
-    <div class="env"><div><b class="num">${R.climate ? R.climate.st.temp.toFixed(1) : '27.0'}°</b><span>${L('داخل البيت', 'Indoor')}</span></div><div><b class="num">${lightsOn}</b><span>${L('أضواء تعمل', 'Lights on')}</span></div><div><b>${S.lock.locked ? L('مقفل', 'Locked') : L('مفتوح', 'Open')}</b><span>${L('الباب', 'Door')}</span></div></div>
-    ${S.lock.guest ? `<button class="card2 bell" data-a="ph" data-v="open:cam">${icon('bell')} <b>${L('زائر عند الباب', 'Visitor at the door')}</b><span class="chip">${L('عرض', 'View')}</span></button>` : ''}
-    <div class="lbl">${L('المشاهد', 'Scenes')}</div><div class="scr-x">${Object.entries(SCENES).map(([k, sc]) => `<button class="scn" data-a="ph" data-v="scene:${k}">${icon(sc.ic)}<span>${esc(sc.n[LANG === 'ar' ? 0 : 1])}</span></button>`).join('')}</div>
-    <div class="rooms">${ROOMS.map(x => `<button class="${x.id === rm.id ? 'on' : ''}" data-a="ph" data-v="room:${x.id}">${esc(L(...x.n))}</button>`).join('')}</div>
-    <div class="dgrid">${devs.map(d => `<div class="dcard ${d.on ? 'on' : ''}" data-a="ph" data-v="open:${d.id}" role="button" tabindex="0" aria-label="${esc(d.n)}">
-      <span class="dic">${icon(d.ic)}</span>${d.pw ? `<button class="dpw ${d.on ? 'on' : ''}" data-a="ph" data-v="pow:${d.id}" aria-label="${L('تشغيل أو إيقاف', 'On or off')}">${icon('power')}</button>` : ''}
-      <b>${esc(d.n)}</b><small>${esc(d.s)}</small></div>`).join('')}</div>
-    <p class="ahint">${L('اضغط على أي جهاز لفتح شاشة التحكم به', 'Tap any device to open its controls')}</p></div>
-    <nav class="tabs"><span class="on">${icon('home')}${L('الرئيسية', 'Home')}</span><span>${icon('spark')}${L('المشاهد', 'Scenes')}</span><span>${icon('shield')}${L('الأمان', 'Security')}</span><span>${icon('user')}${L('حسابي', 'Me')}</span></nav>`;
-}
+// a redraw caused by a timer must not pull a button away from under a finger, or a word that is being typed
+let phHold = false, phLate = false;
+const phRelease = () => { if (!phHold) return; phHold = false; setTimeout(() => { if (phLate && !phHold) { phLate = false; panelRemote(); } }, 60); };
+for (const ev of ['pointerdown', 'compositionstart']) document.addEventListener(ev, e => { if (e.target.closest?.('#pn-remote')) phHold = true; }, true);
+for (const ev of ['pointerup', 'pointercancel', 'compositionend']) document.addEventListener(ev, phRelease, true);
 function phDevice() {
   const id = PH.dev, rm = phRoom(), r = R.remote, st = r.st, d = phDevices().find(x => x.id === id) || { n: '', on: false };
   const top = (pw) => `<div class="dtop"><button class="back" data-a="ph" data-v="back" aria-label="${L('رجوع', 'Back')}">‹</button><div><b>${esc(d.n)}</b><small>${esc(L(...rm.n))}</small></div>${pw ? `<button class="bigpw ${d.on ? 'on' : ''}" data-a="ph" data-v="pow:${id}" aria-label="${L('تشغيل أو إيقاف', 'On or off')}">${icon('power')}</button>` : '<span></span>'}</div>`;
@@ -468,15 +473,15 @@ function phDevice() {
       ${s.otp ? `<p class="ahint">${L('رمز الزائر', 'Visitor code')}: <b class="num">${s.otp}</b></p>` : ''}
       <div class="dsec"><label>${L('سجل الدخول', 'History')}</label><div class="log">${s.log.slice(0, 6).map(l => `<div><i>${l.t}</i>${esc(LANG === 'ar' ? l.ar : l.en)}</div>`).join('') || `<div>${L('لا توجد أحداث بعد', 'No events yet')}</div>`}</div></div></div>`;
   }
-  return phHome();
+  PH.dev = null; return APP.view();
 }
 const kelvinCss = k => { const c = k <= 3000 ? [255, 190, 120] : k <= 4200 ? [255, 228, 196] : k <= 5200 ? [255, 246, 236] : [214, 230, 255]; return `rgb(${c})`; };
 function phAct(v) {
   const r = R.remote; if (!r) return; const st = r.st, [k, a] = [v.split(':')[0], v.slice(v.indexOf(':') + 1)];
+  if (APP.act(k, a)) return;
   if (k === 'room') { PH.at = a; PH.dev = null; mountRemote(); return; }
   if (k === 'open') { if (a) { PH.dev = a; PH.enter = true; } return panelRemote(); }
   if (k === 'back') { PH.dev = null; return panelRemote(); }
-  if (k === 'scene') { phApply(SCENES[a].s()); }
   if (k === 'pow') {
     if (a.startsWith('l:')) { const f = a.slice(2); phApply({ [f]: { on: !st[f].on } }); }
     if (a === 'cur') phApply({ curtain: st.curtain > 50 ? 0 : 100 });
@@ -492,14 +497,17 @@ function phAct(v) {
   if (k === 'unlock') return lockAct('remote'); if (k === 'lock') return lockAct('lock'); if (k === 'otp') return lockAct('otp'); if (k === 'bell') return lockAct('bell');
   panelRemote();
 }
+// the app itself; it reaches the rooms and the lock through these
+const APP = makeApp({ S, R, PH, ROOMS, SCENES, fixIcon: FIX_ICON, fixName, kelvinCss, sceneOf, keep, phRoom, phApply, phDevices, lockAct, refresh: refreshRoom, mount: () => mountRemote(), panel: () => panelRemote() });
 // the tall brightness bar: drag up and down, like the app
 let vdrag = null;
 document.addEventListener('pointerdown', e => { const b = e.target.closest?.('.vbar[data-drag]'); if (!b) return; vdrag = b; b.setPointerCapture?.(e.pointerId); vmove(e); });
 document.addEventListener('pointermove', e => { if (vdrag) vmove(e); });
 document.addEventListener('pointerup', () => { if (vdrag) { vdrag = null; panelRemote(); } });
 function vmove(e) {
-  const r = vdrag.getBoundingClientRect(), v = clamp(Math.round((r.bottom - e.clientY) / r.height * 100), 1, 100), f = PH.dev?.slice(2); if (!f) return;
+  const r = vdrag.getBoundingClientRect(), v = clamp(Math.round((r.bottom - e.clientY) / r.height * 100), 1, 100), f = PH.dev?.slice(2);
   vdrag.style.setProperty('--v', v + '%'); vdrag.classList.remove('off'); const t = $('#ph-bri'); if (t) t.textContent = v + '%';
+  if (APP.dragGroup(v) || !f) return;
   phApply({ [f]: { on: true, bri: v } });
 }
 
@@ -548,8 +556,8 @@ const INP = {
   phcct: v => { const f = PH.dev?.slice(2); if (!f) return; phApply({ [f]: { on: true, cct: +v, rgb: null } }); const t = $('#ph-cct'); if (t) t.textContent = v + 'K'; },
   phcur: v => { phApply({ curtain: 100 - +v }); const t = $('#ph-cur'); if (t) t.textContent = v + '%'; const c = $('.curvis'); if (c) c.style.setProperty('--k', (100 - +v) / 100); },
 };
-document.addEventListener('input', e => { const i = e.target.dataset?.i; if (i && INP[i]) INP[i](e.target.value); });
-document.addEventListener('change', e => { const i = e.target.dataset?.i; if (i === 'phcct' || i === 'phcur') panelRemote(); });
+document.addEventListener('input', e => { const i = e.target.dataset?.i; if (i && INP[i]) INP[i](e.target.value); else if (i && APP.input[i]) APP.input[i](e.target.value); });
+document.addEventListener('change', e => { const i = e.target.dataset?.i; if (['phcct', 'phcur', 'gcct', 'gcur'].includes(i)) panelRemote(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal')?.hidden) ACT.mclose(); if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.dcard')) { e.preventDefault(); e.target.click(); } });
 
 // ---------- start ----------
@@ -560,5 +568,5 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal
   render();
   // the page is built by script, so go to the section in the address now
   if (location.hash.length > 1) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
-  window.DHWEB = { C, R, S, ACT };
+  window.DHWEB = { C, R, S, ACT, APP, PH };
 })();
